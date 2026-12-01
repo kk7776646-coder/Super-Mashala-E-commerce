@@ -1,45 +1,41 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Store, 
-  User, 
-  Phone, 
-  MapPin, 
-  Mail, 
-  Lock, 
-  CheckCircle2, 
-  AlertCircle, 
-  Building2, 
-  LogOut, 
-  KeyRound, 
-  ArrowLeft, 
-  Eye, 
+import {
+  X,
+  User,
+  Phone,
+  MapPin,
+  Mail,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  Building2,
+  LogOut,
+  ArrowLeft,
+  Eye,
   EyeOff,
   Loader2,
-  Sparkles,
-  ShieldCheck
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { BrandLogo } from '../common/BrandLogo';
 
 export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login' }) => {
-  const { 
-    user, 
-    login, 
-    register, 
-    loginWithGoogle, 
-    resetPassword, 
+  const {
+    user,
+    login,
+    register,
+    loginWithGoogle,
+    resetPassword,
     updatePassword,
-    logoutCustomer, 
-    authError, 
+    logoutCustomer,
+    authError,
     setAuthError,
-    isPasswordRecovery 
+    isPasswordRecovery,
   } = useAuth();
 
   // Mode: 'login' | 'register' | 'forgot_password' | 'update_password'
   const [mode, setMode] = useState(initialMode);
 
-  // Form states
+  // Login states
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
@@ -52,7 +48,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     shopName: '',
     password: '',
     confirmPassword: '',
-    deliveryAddress: 'ulhasnager-05, Thane, Mumbai, pin code 421005',
+    deliveryAddress: '',
     city: 'Thane, Mumbai',
     areaLocality: 'Ulhasnagar-05',
   });
@@ -71,7 +67,6 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const [localError, setLocalError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  // Switch to update_password mode if Supabase recovery flow triggered
   useEffect(() => {
     if (isPasswordRecovery) {
       setMode('update_password');
@@ -88,7 +83,6 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
   if (!isOpen) return null;
 
-  // 1. Submit Login
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLocalError('');
@@ -108,17 +102,16 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     setIsSubmitting(false);
 
     if (res.success) {
-      setSuccessMessage('Logged in successfully!');
+      setSuccessMessage('Signed in successfully.');
       setTimeout(() => {
         if (onAuthSuccess) onAuthSuccess();
         onClose();
-      }, 700);
+      }, 600);
     } else {
-      setLocalError(res.error || 'Login failed. Please verify your email and password.');
+      setLocalError(res.error || 'Invalid email or password.');
     }
   };
 
-  // 2. Real Google OAuth
   const handleGoogleSignIn = async () => {
     setLocalError('');
     setSuccessMessage('');
@@ -127,12 +120,10 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     const res = await loginWithGoogle();
     if (!res.success) {
       setIsGoogleLoading(false);
-      setLocalError(res.error || 'Failed to initialize Google authentication.');
+      setLocalError(res.error || 'Failed to initialize Google sign-in.');
     }
-    // If successful, the browser will redirect to Google's consent screen.
   };
 
-  // 3. Submit Registration
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setLocalError('');
@@ -155,7 +146,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
       return;
     }
     if (regData.password !== regData.confirmPassword) {
-      setLocalError('Passwords do not match. Please re-enter.');
+      setLocalError('Passwords do not match.');
       return;
     }
 
@@ -165,20 +156,19 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
     if (res.success) {
       if (res.needsEmailConfirmation) {
-        setSuccessMessage('Account created! A confirmation email has been sent. Please confirm your email to sign in.');
+        setSuccessMessage('Account created. Please check your email to confirm your address.');
       } else {
-        setSuccessMessage('Account created and logged in successfully!');
+        setSuccessMessage('Account created successfully.');
         setTimeout(() => {
           if (onAuthSuccess) onAuthSuccess();
           onClose();
-        }, 900);
+        }, 700);
       }
     } else {
       setLocalError(res.error || 'Registration failed. Please check the entered details.');
     }
   };
 
-  // 4. Submit Forgot Password Request
   const handleForgotPasswordSubmit = async (e) => {
     e.preventDefault();
     setLocalError('');
@@ -200,7 +190,6 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     }
   };
 
-  // 5. Submit Update Password (Post-recovery)
   const handleUpdatePasswordSubmit = async (e) => {
     e.preventDefault();
     setLocalError('');
@@ -211,7 +200,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      setLocalError('Passwords do not match. Please re-enter.');
+      setLocalError('Passwords do not match.');
       return;
     }
 
@@ -220,138 +209,122 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     setIsSubmitting(false);
 
     if (res.success) {
-      setSuccessMessage(res.message || 'Password updated successfully!');
+      setSuccessMessage(res.message || 'Password updated successfully.');
       setTimeout(() => {
         setMode('login');
-      }, 1500);
+      }, 1400);
     } else {
       setLocalError(res.error || 'Failed to update password.');
     }
   };
 
+  const modalTitle = user
+    ? 'Account'
+    : mode === 'forgot_password'
+      ? 'Reset Password'
+      : mode === 'update_password'
+        ? 'Set New Password'
+        : mode === 'login'
+          ? 'Sign In'
+          : 'Create Account';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
       {/* Backdrop */}
-      <div 
+      <div
         onClick={onClose}
-        className="fixed inset-0 bg-brand-secondary/75 backdrop-blur-xs transition-opacity" 
+        className="fixed inset-0 bg-gray-900/45 backdrop-blur-xs transition-opacity"
       />
 
-      <div className="relative bg-brand-card w-full max-w-lg rounded-2xl shadow-2xl border border-brand-border overflow-hidden z-10 my-8 animate-fadeIn">
-        
-        {/* Header */}
-        <div className="bg-brand-secondary text-brand-cream p-5 sm:p-6 relative">
+      <div className="relative bg-white w-full max-w-md rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-10 my-8 animate-fadeIn">
+        {/* Clean Minimal White Header */}
+        <div className="bg-white px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
+          <h3 className="text-xl font-bold text-gray-900 tracking-tight">
+            {modalTitle}
+          </h3>
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-full text-brand-cream/70 hover:text-brand-cream hover:bg-brand-cream/10 transition-colors"
+            className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
-
-          <BrandLogo variant="footer" size="sm" className="mb-3" />
-
-          <span className="text-[11px] font-bold tracking-widest text-brand-gold uppercase block mb-1">
-            Super Mashala Wholesale Customer Portal
-          </span>
-          
-          <h3 className="font-serif text-2xl font-bold text-brand-cream">
-            {user 
-              ? 'My Customer Account' 
-              : mode === 'forgot_password' 
-                ? 'Reset Your Password'
-                : mode === 'update_password'
-                  ? 'Set New Password'
-                  : mode === 'login' 
-                    ? 'Customer Login' 
-                    : 'Create New Account'}
-          </h3>
-          <p className="text-xs text-brand-cream/80 mt-1">
-            {user 
-              ? 'View and manage your store delivery address and account details.' 
-              : mode === 'forgot_password'
-                ? 'Enter your registered email to receive a password reset link.'
-                : mode === 'update_password'
-                  ? 'Enter your new secure password below.'
-                  : 'Log in or sign up to buy wholesale spices and complete checkout.'}
-          </p>
         </div>
 
-        {/* User is already logged in: View Profile */}
+        {/* User is already logged in: Clean Account Summary */}
         {user ? (
-          <div className="p-6 space-y-6">
-            <div className="bg-brand-surface p-4 rounded-xl border border-brand-border space-y-3">
-              <div className="flex items-center justify-between pb-3 border-b border-brand-border/60">
+          <div className="p-6 bg-white space-y-5">
+            <div className="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-brand-primary text-brand-cream flex items-center justify-center font-bold text-sm shadow-xs">
+                  <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center font-bold text-sm">
                     {user.fullName?.charAt(0) || user.shopName?.charAt(0) || 'U'}
                   </div>
                   <div>
-                    <h4 className="font-serif text-base font-bold text-brand-secondary">
+                    <h4 className="text-sm font-bold text-gray-900">
                       {user.fullName}
                     </h4>
-                    <p className="text-xs text-brand-muted">
-                      {user.shopName || 'Retail Customer'}
+                    <p className="text-xs text-gray-500">
+                      {user.shopName || 'Customer'}
                     </p>
                   </div>
                 </div>
-                <span className="text-[10px] font-bold uppercase bg-brand-cream text-brand-primary px-2.5 py-1 rounded-full border border-brand-border flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-brand-gold" />
-                  Verified Customer
+                <span className="text-[10px] font-semibold uppercase bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full border border-gray-200 flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                  Verified
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <span className="text-brand-muted block text-[11px]">Email Address:</span>
-                  <span className="font-semibold text-brand-text truncate block">{user.email || 'None'}</span>
+                  <span className="text-gray-500 block text-[11px]">Email</span>
+                  <span className="font-medium text-gray-900 truncate block">{user.email || 'None'}</span>
                 </div>
                 <div>
-                  <span className="text-brand-muted block text-[11px]">Contact Mobile:</span>
-                  <span className="font-semibold text-brand-text font-mono">{user.mobileNumber || 'Not provided'}</span>
+                  <span className="text-gray-500 block text-[11px]">Mobile</span>
+                  <span className="font-medium text-gray-900 font-mono">{user.mobileNumber || 'Not provided'}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-brand-muted block text-[11px]">Delivery Location:</span>
-                  <span className="font-semibold text-brand-text">
-                    {user.deliveryAddress ? `${user.deliveryAddress}, ${user.city || 'Thane, Mumbai'}` : 'ulhasnager-05, Thane, Mumbai, pin code 421005'}
+                  <span className="text-gray-500 block text-[11px]">Address</span>
+                  <span className="font-medium text-gray-900">
+                    {user.deliveryAddress || 'Not provided'}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-between pt-1">
               <button
                 onClick={async () => {
                   await logoutCustomer();
                   onClose();
                 }}
-                className="px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Log Out</span>
               </button>
               <button
                 onClick={onClose}
-                className="px-6 py-2.5 bg-brand-primary text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-brand-primary-light transition-all shadow-xs cursor-pointer"
+                className="px-5 py-2.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer"
               >
-                Continue Shopping
+                Done
               </button>
             </div>
           </div>
         ) : (
-          <div className="p-6 space-y-4">
-            
-            {/* REAL GOOGLE AUTHENTICATION BUTTON */}
+          <div className="p-6 bg-white space-y-4">
+            {/* Google Sign-In Button */}
             {(mode === 'login' || mode === 'register') && (
               <div>
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={isGoogleLoading}
-                  className="w-full py-3 px-4 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold rounded-xl border border-gray-300 shadow-xs flex items-center justify-center gap-3 transition-all hover:border-gray-400 group cursor-pointer disabled:opacity-60"
+                  className="w-full py-2.5 px-4 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold rounded-xl border border-gray-300 shadow-xs flex items-center justify-center gap-3 transition-all hover:border-gray-400 cursor-pointer disabled:opacity-60"
                 >
                   {isGoogleLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-brand-primary" />
+                    <Loader2 className="w-4 h-4 animate-spin text-gray-700" />
                   ) : (
                     <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -364,25 +337,25 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 </button>
 
                 <div className="flex items-center gap-3 mt-4">
-                  <div className="flex-1 border-t border-brand-border/60" />
-                  <span className="text-[11px] font-semibold text-brand-muted uppercase">
-                    Or with email
+                  <div className="flex-1 border-t border-gray-200" />
+                  <span className="text-[11px] font-medium text-gray-400 uppercase">
+                    or
                   </span>
-                  <div className="flex-1 border-t border-brand-border/60" />
+                  <div className="flex-1 border-t border-gray-200" />
                 </div>
               </div>
             )}
 
             {/* Mode Switcher Tabs */}
             {(mode === 'login' || mode === 'register') && (
-              <div className="flex bg-brand-surface p-1 rounded-xl border border-brand-border">
+              <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200">
                 <button
                   type="button"
                   onClick={() => { setMode('login'); setLocalError(''); setSuccessMessage(''); }}
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     mode === 'login'
-                      ? 'bg-brand-primary text-brand-cream shadow-xs'
-                      : 'text-brand-muted hover:text-brand-text'
+                      ? 'bg-white text-gray-900 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
                   Login
@@ -390,13 +363,13 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="button"
                   onClick={() => { setMode('register'); setLocalError(''); setSuccessMessage(''); }}
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     mode === 'register'
-                      ? 'bg-brand-primary text-brand-cream shadow-xs'
-                      : 'text-brand-muted hover:text-brand-text'
+                      ? 'bg-white text-gray-900 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
-                  Create New Account
+                  Create Account
                 </button>
               </div>
             )}
@@ -406,7 +379,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
               <button
                 type="button"
                 onClick={() => { setMode('login'); setLocalError(''); setSuccessMessage(''); }}
-                className="flex items-center gap-1.5 text-xs font-bold text-brand-primary hover:text-brand-primary-light transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back to Login</span>
@@ -423,36 +396,36 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
             {/* Success Notification */}
             {successMessage && (
-              <div className="p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-xs flex items-center gap-2 animate-fadeIn">
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-green-600" />
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs flex items-center gap-2 animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
                 <span>{successMessage}</span>
               </div>
             )}
 
-            {/* ----------------- 1. LOGIN FORM ----------------- */}
+            {/* 1. LOGIN FORM */}
             {mode === 'login' && (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-brand-text mb-1">
-                    Email Address *
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Email
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-brand-muted absolute left-3 top-3" />
+                    <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                     <input
                       type="email"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full pl-9 pr-3 py-2.5 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white transition-colors"
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 focus:ring-2 focus:ring-gray-900/10 transition-all"
                       required
                     />
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-brand-text">
-                      Password *
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-gray-700">
+                      Password
                     </label>
                     <button
                       type="button"
@@ -462,25 +435,25 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                         setLocalError('');
                         setSuccessMessage('');
                       }}
-                      className="text-xs text-brand-primary hover:text-brand-primary-light font-bold hover:underline cursor-pointer"
+                      className="text-xs text-gray-600 hover:text-gray-900 font-semibold hover:underline cursor-pointer"
                     >
                       Forgot password?
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-brand-muted absolute left-3 top-3" />
+                    <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                     <input
                       type={showLoginPassword ? 'text' : 'password'}
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Enter your password"
-                      className="w-full pl-9 pr-10 py-2.5 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white transition-colors"
+                      className="w-full pl-9 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 focus:ring-2 focus:ring-gray-900/10 transition-all"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowLoginPassword(!showLoginPassword)}
-                      className="absolute right-3 top-3 text-brand-muted hover:text-brand-text cursor-pointer"
+                      className="absolute right-3 top-3 text-gray-400 hover:text-gray-700 cursor-pointer"
                       aria-label="Toggle password visibility"
                     >
                       {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -491,59 +464,46 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{isSubmitting ? 'Logging in...' : 'Login'}</span>
+                  <span>{isSubmitting ? 'Signing in...' : 'Sign In'}</span>
                 </button>
-
-                <div className="text-center pt-1">
-                  <p className="text-xs text-brand-muted">
-                    Don't have an account?{' '}
-                    <button
-                      type="button"
-                      onClick={() => { setMode('register'); setLocalError(''); setSuccessMessage(''); }}
-                      className="font-bold text-brand-primary hover:underline cursor-pointer"
-                    >
-                      Create Account
-                    </button>
-                  </p>
-                </div>
               </form>
             )}
 
-            {/* ----------------- 2. NEW REGISTRATION FORM ----------------- */}
+            {/* 2. REGISTRATION FORM */}
             {mode === 'register' && (
               <form onSubmit={handleRegisterSubmit} className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
                 <div>
-                  <label className="block text-[11px] font-bold text-brand-text mb-1">
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                     Full Name *
                   </label>
                   <div className="relative">
-                    <User className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                    <User className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                     <input
                       type="text"
                       value={regData.fullName}
-                      onChange={(e) => setRegData({...regData, fullName: e.target.value})}
-                      placeholder="e.g. Ramesh Patil"
-                      className="w-full pl-9 pr-3 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                      onChange={(e) => setRegData({ ...regData, fullName: e.target.value })}
+                      placeholder="Enter your full name"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       required
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-brand-text mb-1">
-                    Email Address *
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                    Email *
                   </label>
                   <div className="relative">
-                    <Mail className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                    <Mail className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                     <input
                       type="email"
                       value={regData.email}
-                      onChange={(e) => setRegData({...regData, email: e.target.value})}
+                      onChange={(e) => setRegData({ ...regData, email: e.target.value })}
                       placeholder="name@example.com"
-                      className="w-full pl-9 pr-3 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       required
                     />
                   </div>
@@ -551,34 +511,34 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-brand-text mb-1">
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                       Mobile Number
                     </label>
                     <div className="relative">
-                      <Phone className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                      <Phone className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                       <input
                         type="tel"
                         value={regData.mobileNumber}
-                        onChange={(e) => setRegData({...regData, mobileNumber: e.target.value})}
+                        onChange={(e) => setRegData({ ...regData, mobileNumber: e.target.value })}
                         placeholder="10-digit mobile"
                         maxLength={10}
-                        className="w-full pl-9 pr-3 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                        className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-brand-text mb-1">
-                      Shop / Business Name
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                      Business Name
                     </label>
                     <div className="relative">
-                      <Building2 className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                      <Building2 className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                       <input
                         type="text"
                         value={regData.shopName}
-                        onChange={(e) => setRegData({...regData, shopName: e.target.value})}
-                        placeholder="e.g. Patil Kirana"
-                        className="w-full pl-9 pr-3 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                        onChange={(e) => setRegData({ ...regData, shopName: e.target.value })}
+                        placeholder="Optional"
+                        className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       />
                     </div>
                   </div>
@@ -586,23 +546,23 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-brand-text mb-1">
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                       Password (min 6 chars) *
                     </label>
                     <div className="relative">
-                      <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                      <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                       <input
                         type={showRegPassword ? 'text' : 'password'}
                         value={regData.password}
-                        onChange={(e) => setRegData({...regData, password: e.target.value})}
-                        placeholder="Choose password"
-                        className="w-full pl-9 pr-8 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                        onChange={(e) => setRegData({ ...regData, password: e.target.value })}
+                        placeholder="Password"
+                        className="w-full pl-9 pr-8 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowRegPassword(!showRegPassword)}
-                        className="absolute right-2.5 top-2.5 text-brand-muted hover:text-brand-text"
+                        className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-700"
                       >
                         {showRegPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
@@ -610,23 +570,23 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-brand-text mb-1">
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                       Confirm Password *
                     </label>
                     <div className="relative">
-                      <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                      <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                       <input
                         type={showRegConfirmPassword ? 'text' : 'password'}
                         value={regData.confirmPassword}
-                        onChange={(e) => setRegData({...regData, confirmPassword: e.target.value})}
+                        onChange={(e) => setRegData({ ...regData, confirmPassword: e.target.value })}
                         placeholder="Confirm password"
-                        className="w-full pl-9 pr-8 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                        className="w-full pl-9 pr-8 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
-                        className="absolute right-2.5 top-2.5 text-brand-muted hover:text-brand-text"
+                        className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-700"
                       >
                         {showRegConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
@@ -635,17 +595,17 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-brand-text mb-1">
-                    Delivery Address
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                    Address
                   </label>
                   <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
+                    <MapPin className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
                     <textarea
                       value={regData.deliveryAddress}
-                      onChange={(e) => setRegData({...regData, deliveryAddress: e.target.value})}
+                      onChange={(e) => setRegData({ ...regData, deliveryAddress: e.target.value })}
                       rows={2}
-                      placeholder="Shop No, Road, Locality, Pincode"
-                      className="w-full pl-9 pr-3 py-2 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white resize-none"
+                      placeholder="Street, Locality, Pincode"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 resize-none"
                     />
                   </div>
                 </div>
@@ -653,42 +613,29 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{isSubmitting ? 'Creating Account...' : 'Create Account'}</span>
                 </button>
-
-                <div className="text-center pt-1">
-                  <p className="text-xs text-brand-muted">
-                    Already registered?{' '}
-                    <button
-                      type="button"
-                      onClick={() => { setMode('login'); setLocalError(''); setSuccessMessage(''); }}
-                      className="font-bold text-brand-primary hover:underline cursor-pointer"
-                    >
-                      Login here
-                    </button>
-                  </p>
-                </div>
               </form>
             )}
 
-            {/* ----------------- 3. FORGOT PASSWORD FLOW ----------------- */}
+            {/* 3. FORGOT PASSWORD FLOW */}
             {mode === 'forgot_password' && (
               <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-brand-text mb-1">
-                    Registered Email Address *
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Registered Email *
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-brand-muted absolute left-3 top-3" />
+                    <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                     <input
                       type="email"
                       value={forgotEmail}
                       onChange={(e) => setForgotEmail(e.target.value)}
-                      placeholder="Enter your registered email"
-                      className="w-full pl-9 pr-3 py-2.5 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                      placeholder="name@example.com"
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       required
                     />
                   </div>
@@ -697,7 +644,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{isSubmitting ? 'Sending...' : 'Send Password Reset Link'}</span>
@@ -705,32 +652,27 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
               </form>
             )}
 
-            {/* ----------------- 4. UPDATE PASSWORD (AFTER RECOVERY LINK) ----------------- */}
+            {/* 4. UPDATE PASSWORD */}
             {mode === 'update_password' && (
               <form onSubmit={handleUpdatePasswordSubmit} className="space-y-3.5">
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-xs">
-                  <span className="font-bold block">Password Reset Verified</span>
-                  <span>Enter a new secure password for your account.</span>
-                </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-brand-text mb-1">
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                     New Password *
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-brand-muted absolute left-3 top-3" />
+                    <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                     <input
                       type={showNewPassword ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Enter new password (min 6 characters)"
-                      className="w-full pl-9 pr-10 py-2.5 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                      className="w-full pl-9 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-3 top-3 text-brand-muted hover:text-brand-text"
+                      className="absolute right-3 top-3 text-gray-400 hover:text-gray-700"
                     >
                       {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -738,17 +680,17 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-brand-text mb-1">
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                     Confirm New Password *
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-brand-muted absolute left-3 top-3" />
+                    <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                     <input
                       type={showNewPassword ? 'text' : 'password'}
                       value={confirmNewPassword}
                       onChange={(e) => setConfirmNewPassword(e.target.value)}
                       placeholder="Confirm new password"
-                      className="w-full pl-9 pr-3 py-2.5 bg-brand-surface/70 border border-brand-border rounded-xl text-xs text-brand-text focus:outline-none focus:border-brand-primary focus:bg-white"
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
                       required
                     />
                   </div>
@@ -757,17 +699,15 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Update Password</span>
                 </button>
               </form>
             )}
-
           </div>
         )}
-
       </div>
     </div>
   );
