@@ -28,7 +28,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center max-w-6xl mx-auto">
           {/* Left Column: Sample Packaging Photograph */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="relative group bg-brand-card p-4 sm:p-5 rounded-3xl border border-brand-border shadow-card hover:shadow-card-hover transition-shadow duration-200 w-full max-w-xl">
+            <div className="relative group bg-brand-card p-4 sm:p-5 rounded-2xl border border-brand-border shadow-card hover:shadow-card-hover transition-shadow duration-200 w-full max-w-xl">
               <div className="absolute top-7 left-7 z-10 bg-brand-primary text-brand-cream text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md shadow-button">
                 Authentic Sample
               </div>

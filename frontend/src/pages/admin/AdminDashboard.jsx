@@ -1,40 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  LayoutDashboard, 
-  ShoppingBag, 
-  Users, 
-  Package, 
-  Boxes, 
-  BarChart3, 
-  Search, 
-  CheckCircle2, 
-  Clock, 
-  AlertTriangle, 
-  Edit3, 
-  Plus, 
-  Printer, 
-  X, 
-  LogOut, 
+import React, { useState } from 'react';
+import {
+  LayoutDashboard,
+  ShoppingBag,
+  Users,
+  Package,
+  Boxes,
+  BarChart3,
+  Search,
+  Clock,
+  AlertTriangle,
+  Edit3,
+  Plus,
+  X,
+  LogOut,
   TrendingUp,
-  Shield,
   Phone,
   MapPin,
   Store,
-  Calendar,
   Lock,
   Download,
-  Copy,
-  Layers,
-  Sparkles,
   Check,
+  ArrowRight,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Trash2
+  Trash2,
 } from 'lucide-react';
 import { useOrders } from '../../context/OrderContext';
 import { useAuth } from '../../context/AuthContext';
-import { CATEGORIES } from '../../data/categoriesData';
 import { OrderInvoiceModal } from '../../components/orders/OrderInvoiceModal';
 import { ProductImageUploader } from '../../components/admin/ProductImageUploader';
 
@@ -486,7 +479,7 @@ export const AdminDashboard = ({ onClose }) => {
                     <ShoppingBag className="w-4 h-4 text-brand-primary" />
                   </div>
                   <p className="font-sans text-3xl font-black text-gray-900">{totalOrders}</p>
-                  <p className="text-[11px] text-gray-500">Real database order records</p>
+                  <p className="text-[11px] text-gray-500">Completed customer orders</p>
                 </div>
 
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-1">
@@ -504,7 +497,7 @@ export const AdminDashboard = ({ onClose }) => {
                     <TrendingUp className="w-4 h-4 text-emerald-600" />
                   </div>
                   <p className="font-sans text-3xl font-black text-brand-primary">₹{totalRevenue.toFixed(2)}</p>
-                  <p className="text-[11px] text-emerald-700 font-semibold">100% Cash &amp; UPI (No Udhaar)</p>
+                  <p className="text-[11px] text-emerald-700 font-semibold">100% Cash &amp; UPI (No Credit)</p>
                 </div>
 
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-1">
@@ -530,10 +523,12 @@ export const AdminDashboard = ({ onClose }) => {
                     </p>
                   </div>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('orders')}
-                    className="text-xs font-bold text-brand-primary hover:underline"
+                    className="text-xs font-bold text-brand-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
-                    View All Orders →
+                    <span>View All Orders</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
@@ -541,7 +536,7 @@ export const AdminDashboard = ({ onClose }) => {
                   <div className="text-center py-10 text-gray-500 text-xs space-y-1">
                     <ShoppingBag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
                     <p className="font-bold text-gray-800 text-sm">No Orders Received Yet</p>
-                    <p>New wholesale bookings will appear here in real-time.</p>
+                    <p>New wholesale bookings will appear here automatically.</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100">
@@ -549,7 +544,7 @@ export const AdminDashboard = ({ onClose }) => {
                       <div key={o.id} className="py-3 flex items-center justify-between text-xs">
                         <div>
                           <p className="font-bold text-gray-900">{o.shopName} ({o.customerName})</p>
-                          <p className="text-gray-500 text-[11px]">ID: {o.id} • {o.items?.length || 0} items • {o.paymentMethod}</p>
+                          <p className="text-gray-500 text-[11px]">Order #{o.id} • {o.items?.length || 0} items • {o.paymentMethod}</p>
                         </div>
                         <div className="text-right flex items-center gap-3">
                           <span className="font-sans font-bold text-sm text-brand-primary">₹{Number(o.totalAmount || 0).toFixed(2)}</span>
@@ -999,7 +994,6 @@ export const AdminDashboard = ({ onClose }) => {
                               />
                               <div>
                                 <span className="font-bold text-gray-900 text-sm block">{p.name}</span>
-                                <span className="text-[11px] text-gray-400 font-mono">ID: {p.id}</span>
                               </div>
                             </div>
                           </td>
@@ -1021,7 +1015,7 @@ export const AdminDashboard = ({ onClose }) => {
                               </span>
                             ) : (
                               <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-stone-100 text-stone-600">
-                                Unconfirmed / Standard
+                                Standard Packet
                               </span>
                             )}
                             {p.packetWeight && (
@@ -1256,10 +1250,10 @@ export const AdminDashboard = ({ onClose }) => {
             <div className="space-y-6 animate-fadeIn">
               <div>
                 <h3 className="font-sans text-lg font-bold text-gray-900">
-                  Sales Reports &amp; Zero-Udhaar Policy Verification
+                  Sales Reports &amp; Payment Policy
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Real database transactions only. Strictly cash and UPI settlements.
+                  Completed wholesale cash and UPI settlements.
                 </p>
               </div>
 
@@ -1267,19 +1261,22 @@ export const AdminDashboard = ({ onClose }) => {
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
                   <span className="text-xs text-gray-500 uppercase font-bold tracking-wider">Gross Wholesale Sales</span>
                   <p className="font-sans text-3xl font-black text-brand-primary mt-1">₹{totalRevenue.toFixed(2)}</p>
-                  <p className="text-[11px] text-green-700 font-semibold mt-1">✓ 100% Cash / UPI settled</p>
+                  <p className="text-[11px] text-green-700 font-semibold mt-1 inline-flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Cash &amp; UPI settled</span>
+                  </p>
                 </div>
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
                   <span className="text-xs text-gray-500 uppercase font-bold tracking-wider">Average Order Value</span>
                   <p className="font-sans text-3xl font-black text-gray-900 mt-1">
                     ₹{totalOrders > 0 ? (totalRevenue / totalOrders).toFixed(2) : '0.00'}
                   </p>
-                  <p className="text-[11px] text-gray-500 mt-1">Real database orders only</p>
+                  <p className="text-[11px] text-gray-500 mt-1">Across completed orders</p>
                 </div>
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-                  <span className="text-xs text-gray-500 uppercase font-bold tracking-wider">Outstanding Udhaar</span>
+                  <span className="text-xs text-gray-500 uppercase font-bold tracking-wider">Outstanding Credit</span>
                   <p className="font-sans text-3xl font-black text-emerald-700 mt-1">₹0.00</p>
-                  <p className="text-[11px] text-emerald-600 font-semibold mt-1">Strict Zero Credit Policy Active</p>
+                  <p className="text-[11px] text-emerald-600 font-semibold mt-1">Zero Credit Policy Active</p>
                 </div>
               </div>
             </div>
@@ -1366,10 +1363,6 @@ export const AdminDashboard = ({ onClose }) => {
                 >
                   {isChangingPass ? 'Updating Password...' : 'Save New Admin Password'}
                 </button>
-
-                <p className="text-[11px] text-gray-500 leading-relaxed pt-1">
-                  Note for live Render server: If Render uses SQLite without PostgreSQL (`DATABASE_URL`), also update <code>ADMIN_INITIAL_PASSWORD</code> in Render Environment Variables so the new password persists across server restarts.
-                </p>
               </form>
             </div>
           )}
@@ -1379,15 +1372,17 @@ export const AdminDashboard = ({ onClose }) => {
 
       {/* EDIT PRODUCT MODAL */}
       {editingProduct && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-modal border border-gray-200 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <h4 className="font-sans text-base font-bold text-gray-900">
                 Edit Product &amp; Packaging
               </h4>
-              <button 
+              <button
+                type="button"
                 onClick={() => setEditingProduct(null)}
-                className="p-1 rounded-full text-gray-400 hover:text-gray-700"
+                className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1447,9 +1442,9 @@ export const AdminDashboard = ({ onClose }) => {
                   onChange={(e) => setEditingProduct({...editingProduct, piecesOption: e.target.value})}
                   className="w-full px-3 py-2 border rounded-lg font-semibold bg-white"
                 >
-                  <option value="12">12 Pieces per Packet (Confirmed)</option>
+                  <option value="12">12 Pieces per Packet</option>
                   <option value="10">10 Pieces per Packet</option>
-                  <option value="unconfirmed">Unconfirmed / Blank (Store as NULL)</option>
+                  <option value="unconfirmed">Standard Packet</option>
                   <option value="custom">Custom Pieces...</option>
                 </select>
                 {editingProduct.piecesOption === 'custom' && (
@@ -1519,48 +1514,48 @@ export const AdminDashboard = ({ onClose }) => {
         </div>
       )}
 
-      {/* ADD NEW PRODUCT MODAL (9 Fields Specified in Prompt) */}
+      {/* ADD NEW PRODUCT MODAL */}
       {showAddProductModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-modal border border-gray-200 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <div>
                 <h4 className="font-sans text-base font-bold text-gray-900">
                   Add New Wholesale Product
                 </h4>
                 <p className="text-xs text-gray-500">
-                  Create a new packet-based product in the catalogue.
+                  Add a new packet product to your store catalogue.
                 </p>
               </div>
-              <button 
+              <button
+                type="button"
                 onClick={() => setShowAddProductModal(false)}
-                className="p-1 rounded-full text-gray-400 hover:text-gray-700"
+                className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateProduct} className="space-y-3 text-xs max-h-[70vh] overflow-y-auto pr-1">
-              {/* Field 1: Product Name */}
               <div>
-                <label className="block text-gray-700 font-bold mb-1">1. Product Name *</label>
+                <label className="block text-gray-700 font-bold mb-1">Product Name *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Kasuri Methi"
                   value={newProductForm.name}
                   onChange={(e) => setNewProductForm({...newProductForm, name: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg font-bold"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl font-bold focus:outline-none focus:border-brand-primary"
                 />
               </div>
 
-              {/* Field 2: Category */}
               <div>
-                <label className="block text-gray-700 font-bold mb-1">2. Category *</label>
+                <label className="block text-gray-700 font-bold mb-1">Category *</label>
                 <select
                   value={newProductForm.categoryId}
                   onChange={(e) => setNewProductForm({...newProductForm, categoryId: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg font-semibold bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl font-semibold bg-white focus:outline-none focus:border-brand-primary"
                 >
                   <option value="cat_masala_powder">Masala Powder</option>
                   <option value="cat_whole_spices">Whole Spices</option>
@@ -1569,10 +1564,9 @@ export const AdminDashboard = ({ onClose }) => {
                 </select>
               </div>
 
-              {/* Field 3: Selling Price Per Packet */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-gray-700 font-bold mb-1">3. Selling Price Per Packet (₹) *</label>
+                  <label className="block text-gray-700 font-bold mb-1">Selling Price Per Packet (₹) *</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1581,13 +1575,12 @@ export const AdminDashboard = ({ onClose }) => {
                     placeholder="35"
                     value={newProductForm.packetPrice}
                     onChange={(e) => setNewProductForm({...newProductForm, packetPrice: e.target.value})}
-                    className="w-full px-3 py-2 border rounded-lg font-mono font-bold text-brand-primary"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl font-mono font-bold text-brand-primary focus:outline-none focus:border-brand-primary"
                   />
                 </div>
 
-                {/* Field 7: Stock Quantity */}
                 <div>
-                  <label className="block text-gray-700 font-bold mb-1">7. Initial Stock Quantity *</label>
+                  <label className="block text-gray-700 font-bold mb-1">Initial Stock Quantity *</label>
                   <input
                     type="number"
                     required
@@ -1595,36 +1588,34 @@ export const AdminDashboard = ({ onClose }) => {
                     placeholder="100"
                     value={newProductForm.stock}
                     onChange={(e) => setNewProductForm({...newProductForm, stock: e.target.value})}
-                    className="w-full px-3 py-2 border rounded-lg font-mono font-bold"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl font-mono font-bold focus:outline-none focus:border-brand-primary"
                   />
                 </div>
               </div>
 
-              {/* Field 4: Packet Type */}
               <div>
-                <label className="block text-gray-700 font-bold mb-1">4. Packet Type</label>
+                <label className="block text-gray-700 font-bold mb-1">Packet Type</label>
                 <select
                   value={newProductForm.packetType}
                   onChange={(e) => setNewProductForm({...newProductForm, packetType: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg font-semibold bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl font-semibold bg-white focus:outline-none focus:border-brand-primary"
                 >
-                  <option value="Pieces per Packet">Pieces per Packet (Standard wholesale format)</option>
-                  <option value="Weight Based">Weight Based (When verified grams provided)</option>
+                  <option value="Pieces per Packet">Pieces per Packet</option>
+                  <option value="Weight Based">Weight Based</option>
                   <option value="Standard Packet">Standard Sealed Packet</option>
                 </select>
               </div>
 
-              {/* Field 5: Pieces Per Packet */}
               <div>
-                <label className="block text-gray-700 font-bold mb-1">5. Pieces Per Packet</label>
+                <label className="block text-gray-700 font-bold mb-1">Pieces Per Packet</label>
                 <select
                   value={newProductForm.piecesPerPacket}
                   onChange={(e) => setNewProductForm({...newProductForm, piecesPerPacket: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg font-semibold bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl font-semibold bg-white focus:outline-none focus:border-brand-primary"
                 >
                   <option value="12">12 Pieces per Packet</option>
                   <option value="10">10 Pieces per Packet</option>
-                  <option value="unconfirmed">Leave Blank / Unconfirmed (Stored as NULL)</option>
+                  <option value="unconfirmed">Standard Packet</option>
                   <option value="custom">Custom Number of Pieces...</option>
                 </select>
                 {newProductForm.piecesPerPacket === 'custom' && (
@@ -1633,24 +1624,22 @@ export const AdminDashboard = ({ onClose }) => {
                     placeholder="Enter piece count"
                     value={newProductForm.customPieces}
                     onChange={(e) => setNewProductForm({...newProductForm, customPieces: e.target.value})}
-                    className="w-full px-3 py-2 border rounded-lg font-mono font-bold mt-1.5"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl font-mono font-bold mt-1.5 focus:outline-none focus:border-brand-primary"
                   />
                 )}
               </div>
 
-              {/* Field 6: Packet Weight (Optional) */}
               <div>
-                <label className="block text-gray-700 font-bold mb-1">6. Packet Weight (Optional)</label>
+                <label className="block text-gray-700 font-bold mb-1">Packet Weight (Optional)</label>
                 <input
                   type="text"
-                  placeholder="Optional (e.g. '100g') - Leave blank if sold by pieces"
+                  placeholder="Optional (e.g. 100g)"
                   value={newProductForm.packetWeight}
                   onChange={(e) => setNewProductForm({...newProductForm, packetWeight: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:border-brand-primary"
                 />
               </div>
 
-              {/* Field 8: Product Image Upload */}
               <ProductImageUploader
                 value={newProductForm.image}
                 onChange={(imgData) => setNewProductForm((prev) => ({ ...prev, image: imgData }))}
@@ -1662,7 +1651,6 @@ export const AdminDashboard = ({ onClose }) => {
                 </div>
               )}
 
-              {/* Field 9: Availability */}
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="checkbox"
@@ -1672,7 +1660,7 @@ export const AdminDashboard = ({ onClose }) => {
                   className="w-4 h-4 accent-brand-primary"
                 />
                 <label htmlFor="newIsActive" className="font-bold text-gray-700">
-                  9. Product is Active and Available for Wholesale Ordering
+                  Product is Active and Available for Wholesale Ordering
                 </label>
               </div>
 

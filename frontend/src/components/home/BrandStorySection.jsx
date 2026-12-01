@@ -39,7 +39,7 @@ export const BrandStorySection = ({ onShopNow }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left: Authentic Visual */}
           <div className="story-media-reveal lg:col-span-5 relative">
-            <div className="relative rounded-3xl overflow-hidden shadow-card-hover border border-brand-gold/40">
+            <div className="relative rounded-2xl overflow-hidden shadow-card-hover border border-brand-gold/40">
               <img
                 src={BRAND_ASSETS.aboutStory}
                 alt="Super Mashala Packaging and Quality Process"

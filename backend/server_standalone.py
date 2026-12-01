@@ -622,7 +622,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({
                     "success": False,
                     "error": "ADMIN_NOT_CONFIGURED",
-                    "detail": "Admin password is not configured on this server. Set ADMIN_INITIAL_PASSWORD in .env or environment variables."
+                    "detail": "Admin sign-in is temporarily unavailable. Please try again later."
                 }).encode('utf-8'))
                 return
 
@@ -1166,7 +1166,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 "orderId": real_order_id,
                 "transactionId": clean_utr,
                 "amount": total_amt,
-                "message": "Payment verified successfully by Super Mashala verification engine."
+                "message": "Payment verified successfully."
             }).encode('utf-8'))
             return
 

@@ -9,7 +9,8 @@ import {
   Receipt,
   Download,
   Copy,
-  ShoppingBag
+  ShoppingBag,
+  Check
 } from 'lucide-react';
 import { useOrders } from '../../context/OrderContext';
 import { useCart } from '../../context/CartContext';
@@ -190,7 +191,7 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
                                   ? 'bg-brand-primary text-white shadow-xs' 
                                   : 'bg-gray-200 text-gray-500'
                               }`}>
-                                {isDone ? '✓' : idx + 1}
+                                {isDone ? <Check className="w-3 h-3" /> : idx + 1}
                               </div>
                               <span className={`text-[10px] text-center mt-1 font-medium ${
                                 isCurrent ? 'text-brand-primary font-bold' : 'text-gray-500'

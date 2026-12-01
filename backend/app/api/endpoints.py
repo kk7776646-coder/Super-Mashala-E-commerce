@@ -391,7 +391,7 @@ def admin_login(payload: AdminLogin):
     if not expected_password:
         raise HTTPException(
             status_code=503,
-            detail="Admin password is not configured on this server. Set ADMIN_INITIAL_PASSWORD in Render Environment Variables and click Save Changes."
+            detail="Admin sign-in is temporarily unavailable. Please try again later."
         )
     if not password or password != expected_password:
         raise HTTPException(
@@ -451,7 +451,7 @@ def admin_reset_password(payload: AdminResetPassword):
         raise HTTPException(status_code=400, detail="Phone number is not registered as an authorized administrator.")
 
     if not settings.ADMIN_RESET_OTP:
-        raise HTTPException(status_code=503, detail="Admin password reset is not configured.")
+        raise HTTPException(status_code=503, detail="Password reset is currently unavailable.")
 
     if not otp or otp != settings.ADMIN_RESET_OTP:
         raise HTTPException(status_code=400, detail="Invalid OTP verification code.")
@@ -1058,7 +1058,7 @@ def verify_payment(
         "orderId": real_order_id,
         "transactionId": clean_utr,
         "amount": total_amt,
-        "message": "Payment verified successfully by Super Mashala verification engine."
+        "message": "Payment verified successfully."
     }
 
 @router.get("/payments/status/{order_id}")

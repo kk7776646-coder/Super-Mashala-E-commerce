@@ -80,7 +80,7 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
       return;
     }
 
-    setResetError('Password recovery is unavailable until an OTP provider is configured.');
+    setResetError('Password recovery is currently unavailable. Please contact store support.');
   };
 
   const handleResetPassword = async (e) => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck, Truck } from 'lucide-react';
+import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck, Truck, CheckCircle2 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 
@@ -197,8 +197,9 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
               <div className="bg-brand-surface p-2.5 rounded-lg border border-brand-border flex items-center gap-2 text-xs">
                 <Truck className="w-4 h-4 text-brand-primary flex-shrink-0" />
                 {subtotal >= 1000 ? (
-                  <span className="text-brand-success font-semibold">
-                    ✓ You qualify for Free Local Store Delivery!
+                  <span className="text-brand-success font-semibold inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>You qualify for Free Local Store Delivery</span>
                   </span>
                 ) : (
                   <span className="text-brand-muted">
