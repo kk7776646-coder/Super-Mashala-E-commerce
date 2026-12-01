@@ -231,7 +231,7 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
                       className="px-3.5 py-1.5 text-xs font-bold text-gray-800 bg-white hover:bg-gray-50 rounded-lg flex items-center gap-1.5 transition-colors border border-gray-300 shadow-xs"
                     >
                       <Receipt className="w-3.5 h-3.5 text-brand-primary" />
-                      <span>View &amp; Print Invoice</span>
+                      <span>View &amp; Download Invoice</span>
                     </button>
 
                     <button

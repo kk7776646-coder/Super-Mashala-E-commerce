@@ -546,7 +546,7 @@ export const AdminDashboard = ({ onClose }) => {
                     Wholesale Order Management
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Review incoming shopkeeper orders, update status, and print duplicate invoices.
+                    Review incoming shopkeeper orders, update status, and download invoices.
                   </p>
                 </div>
 
@@ -659,10 +659,10 @@ export const AdminDashboard = ({ onClose }) => {
                             <td className="py-3 px-4 text-right">
                               <button
                                 onClick={() => setSelectedInvoiceOrder(order)}
-                                className="px-3 py-1.5 rounded-lg border border-gray-300 hover:border-brand-primary hover:bg-brand-surface text-gray-700 text-xs font-bold flex items-center gap-1.5 ml-auto transition-colors"
-                                title="View, Download PDF or Print Invoice"
+                                className="px-3 py-1.5 rounded-lg border border-gray-300 hover:border-brand-primary hover:bg-brand-surface text-gray-700 text-xs font-bold flex items-center gap-1.5 ml-auto transition-colors cursor-pointer"
+                                title="View & Download Invoice PDF"
                               >
-                                <Printer className="w-3.5 h-3.5 text-brand-primary" />
+                                <Download className="w-3.5 h-3.5 text-brand-primary" />
                                 <span>Invoice</span>
                               </button>
                             </td>

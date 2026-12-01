@@ -453,7 +453,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                   className="px-6 py-3 bg-brand-gold hover:bg-brand-gold-dark text-brand-secondary text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
-                  View &amp; Print Invoice
+                  View &amp; Download Invoice
                 </button>
                 <button
                   type="button"
