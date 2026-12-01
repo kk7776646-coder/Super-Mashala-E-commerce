@@ -173,6 +173,10 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
                 </label>
                 <input
                   type="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="username"
                   value={adminIdentifier}
                   onChange={(e) => setAdminIdentifier(e.target.value)}
                   placeholder="Enter email or phone number"
@@ -203,6 +207,10 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="current-password"
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                     placeholder="Enter password"
