@@ -9,7 +9,6 @@ import {
   ShieldAlert, 
   ArrowRight,
   Package,
-  Sparkles,
   FileText,
   Copy,
   Check,
@@ -245,49 +244,40 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
             className="fixed inset-0 bg-brand-secondary/75 backdrop-blur-xs transition-opacity" 
           />
 
-          <div className="relative bg-brand-card w-full max-w-2xl rounded-2xl shadow-2xl border border-brand-border overflow-hidden z-10 my-4 sm:my-8 animate-fadeIn">
+          <div className="relative bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-10 my-4 sm:my-8 animate-fadeIn">
           
-          {/* Top Header */}
-          <div className="bg-brand-secondary text-brand-cream p-5 sm:p-6 relative border-b border-brand-gold/30">
+          {/* Minimal White Control Bar */}
+          <div className="bg-white px-4 sm:px-6 py-3.5 border-b border-gray-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              {checkoutStep === 'upi_payment' && (
+                <button
+                  type="button"
+                  onClick={() => setCheckoutStep('form')}
+                  className="p-1.5 rounded-full text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                  title="Back"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+              )}
+              <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                {checkoutStep === 'success' && 'Order Confirmed'}
+                {checkoutStep === 'upi_payment' && 'UPI Payment'}
+                {checkoutStep === 'form' && 'Checkout'}
+              </h3>
+            </div>
+
             {checkoutStep === 'form' && (
               <button
+                type="button"
                 onClick={onClose}
-                className="absolute top-4 right-4 p-1.5 rounded-full text-brand-cream/70 hover:text-brand-cream hover:bg-brand-cream/10 transition-colors"
+                className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
                 title="Close"
+                aria-label="Close checkout"
               >
                 <X className="w-5 h-5" />
               </button>
             )}
-
-            {checkoutStep === 'upi_payment' && (
-              <button
-                onClick={() => setCheckoutStep('form')}
-                className="absolute top-4 left-4 p-1.5 rounded-full text-brand-cream/70 hover:text-brand-cream hover:bg-brand-cream/10 transition-colors flex items-center gap-1 text-xs"
-                title="Back"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">Back</span>
-              </button>
-            )}
-
-            <div className={`flex items-center gap-2 text-brand-gold text-xs font-bold uppercase tracking-wider mb-1 ${checkoutStep === 'upi_payment' ? 'sm:pl-12' : ''}`}>
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {checkoutStep === 'upi_payment' ? 'Real-Time UPI Payment Verification' : 'Official Wholesale Checkout'}
-              </span>
-            </div>
-
-            <h3 className={`font-serif text-xl sm:text-2xl font-bold text-brand-cream ${checkoutStep === 'upi_payment' ? 'sm:pl-12' : ''}`}>
-              {checkoutStep === 'success' && 'Wholesale Order Confirmed!'}
-              {checkoutStep === 'upi_payment' && 'Scan & Pay — Anawar Store'}
-              {checkoutStep === 'form' && 'Review & Confirm Wholesale Order'}
-            </h3>
-
-            <p className={`text-xs text-brand-cream/80 mt-1 ${checkoutStep === 'upi_payment' ? 'sm:pl-12' : ''}`}>
-              {checkoutStep === 'success' && `Order ID: ${completedOrder?.id} • Verified Direct Wholesale Settlement`}
-              {checkoutStep === 'upi_payment' && `Order: ${activeOrder?.id} • Total: ₹${Number(activeOrder?.totalAmount || grandTotal).toFixed(2)}`}
-              {checkoutStep === 'form' && 'Direct wholesale supply. Strictly Cash or UPI payments.'}
-            </p>
           </div>
 
           {/* ========================================================= */}
