@@ -374,7 +374,10 @@ def admin_login(payload: AdminLogin):
         cursor = conn.cursor()
         placeholder = "%s" if db_wrapper.is_postgres else "?"
 
-        cursor.execute(f"SELECT email, phone, name, password FROM admin_allowlist WHERE LOWER(email) = {placeholder} OR phone = {placeholder}", (identifier, identifier))
+        cursor.execute(
+            f"SELECT email, phone, name, password FROM admin_allowlist WHERE LOWER(email) = {placeholder} OR phone = {placeholder} ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
+            (identifier, identifier),
+        )
         row = row_to_dict(cursor, cursor.fetchone())
 
     if not row:
@@ -383,7 +386,7 @@ def admin_login(payload: AdminLogin):
             detail=f"Access Denied: Identifier '{identifier}' is NOT an authorized administrator for Super Mashala."
         )
 
-    expected_password = row.get("password") or ""
+    expected_password = (row.get("password") or "").strip() or settings.ADMIN_INITIAL_PASSWORD
     if not expected_password or not password or password != expected_password:
         raise HTTPException(
             status_code=401, 

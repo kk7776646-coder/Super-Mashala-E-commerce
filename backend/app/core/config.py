@@ -3,6 +3,14 @@ from typing import List, Union
 import json
 import re
 
+try:
+    from dotenv import load_dotenv
+    _ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    load_dotenv(os.path.join(_ROOT_DIR, ".env"))
+    load_dotenv(os.path.join(_ROOT_DIR, "backend", ".env"))
+except Exception:
+    pass
+
 class Settings:
     PROJECT_NAME: str = os.getenv("PROJECT_NAME", "SUPER MASHALA & DRY FRUITS")
     API_V1_STR: str = os.getenv("API_V1_STR", "/api")

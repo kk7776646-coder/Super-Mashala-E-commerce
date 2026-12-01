@@ -323,9 +323,9 @@ def init_db():
             # Seed admin allowlist
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-                      ("mdanwar.mashala@gmail.com", "9527898176", "Md Anwar (Business Owner)", settings.ADMIN_INITIAL_PASSWORD))
-            c.execute("INSERT OR IGNORE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-                      ("supermashala.official@gmail.com", "9527898176", "Super Mashala Official", settings.ADMIN_INITIAL_PASSWORD))
+                      ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)", settings.ADMIN_INITIAL_PASSWORD))
+            c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
+                      ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official", settings.ADMIN_INITIAL_PASSWORD))
 
             # Seed Categories
             for cat in CATEGORIES_SEED:
@@ -493,11 +493,11 @@ def init_db():
             c.execute('''
             INSERT INTO admin_allowlist (email, phone, name, password)
             VALUES (%s, %s, %s, %s)
-            ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password
-            ''', ("mdanwar.mashala@gmail.com", "9527898176", "Md Anwar (Business Owner)", settings.ADMIN_INITIAL_PASSWORD))
+            ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, password = EXCLUDED.password
+            ''', ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)", settings.ADMIN_INITIAL_PASSWORD))
 
             c.execute('''
             INSERT INTO admin_allowlist (email, phone, name, password)
             VALUES (%s, %s, %s, %s)
-            ON CONFLICT (email) DO NOTHING
-            ''', ("supermashala.official@gmail.com", "9527898176", "Super Mashala Official", settings.ADMIN_INITIAL_PASSWORD))
+            ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, password = EXCLUDED.password
+            ''', ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official", settings.ADMIN_INITIAL_PASSWORD))

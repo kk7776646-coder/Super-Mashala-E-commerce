@@ -27,6 +27,25 @@ import re
 
 PORT = 8000
 DB_FILE = os.path.join(os.path.dirname(__file__), "super_mashala.db")
+
+def _load_local_env():
+    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for env_path in (os.path.join(root_dir, ".env"), os.path.join(os.path.dirname(__file__), ".env")):
+        if os.path.isfile(env_path):
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip('"').strip("'")
+                    if k and k not in os.environ:
+                        os.environ[k] = v
+
+_load_local_env()
+
+OWNER_PHONE = os.getenv("OWNER_PHONE", "9527898176").strip()
 ADMIN_INITIAL_PASSWORD = os.getenv("ADMIN_INITIAL_PASSWORD", "").strip()
 ADMIN_RESET_OTP = os.getenv("ADMIN_RESET_OTP", "").strip()
 
@@ -248,9 +267,9 @@ def init_db():
     # Clean out old previous administrator emails strictly
     c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
     c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-              ("mdanwar.mashala@gmail.com", "9527898176", "Md Anwar (Business Owner)", ADMIN_INITIAL_PASSWORD))
-    c.execute("INSERT OR IGNORE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-              ("supermashala.official@gmail.com", "9527898176", "Super Mashala Official", ADMIN_INITIAL_PASSWORD))
+              ("mdanwar.mashala@gmail.com", OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)", ADMIN_INITIAL_PASSWORD))
+    c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
+              ("supermashala.official@gmail.com", OWNER_PHONE or "9527898176", "Super Mashala Official", ADMIN_INITIAL_PASSWORD))
 
     # Seed Categories
     for cat in CATEGORIES_SEED:
@@ -555,7 +574,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
 
             conn = sqlite3.connect(DB_FILE)
             c = conn.cursor()
-            c.execute("SELECT email, phone, name, password FROM admin_allowlist WHERE LOWER(email) = ? OR phone = ?", (identifier, identifier))
+            c.execute("SELECT email, phone, name, password FROM admin_allowlist WHERE LOWER(email) = ? OR phone = ? ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END", (identifier, identifier))
             row = c.fetchone()
             conn.close()
 
@@ -571,7 +590,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 }).encode('utf-8'))
                 return
 
-            expected_password = row[3] or ""
+            expected_password = (row[3] or "").strip() or ADMIN_INITIAL_PASSWORD
             if not expected_password or not password or password != expected_password:
                 self.send_response(401)
                 self._send_cors()
