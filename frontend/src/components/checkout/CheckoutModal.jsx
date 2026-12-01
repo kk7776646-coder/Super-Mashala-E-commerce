@@ -15,7 +15,6 @@ import {
   Loader2,
   AlertCircle,
   Clock,
-  ShieldCheck,
   ArrowLeft
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
@@ -27,7 +26,7 @@ import confetti from 'canvas-confetti';
 export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAuth }) => {
   const { cart, subtotal, deliveryFee, grandTotal, clearCart } = useCart();
   const { user, updateProfile } = useAuth();
-  const { placeOrder, verifyPayment, checkPaymentStatus } = useOrders();
+  const { placeOrder, checkPaymentStatus } = useOrders();
 
   const [checkoutStep, setCheckoutStep] = useState('form'); // 'form' | 'upi_payment' | 'success'
   const [paymentMethod, setPaymentMethod] = useState('UPI'); // 'Cash on Delivery' or 'UPI'
@@ -37,10 +36,8 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
   const [completedOrder, setCompletedOrder] = useState(null);
   const [showInvoice, setShowInvoice] = useState(false);
 
-  // UPI verification states
-  const [utrNumber, setUtrNumber] = useState('');
-  const [paymentStatus, setPaymentStatus] = useState('PENDING'); // PENDING, PROCESSING, PAID, FAILED
-  const [isVerifying, setIsVerifying] = useState(false);
+  // UPI automatic polling states
+  const [paymentStatus, setPaymentStatus] = useState('PENDING'); // PENDING, PAID, FAILED
   const [verifyError, setVerifyError] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
 
@@ -65,7 +62,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
     }
   };
 
-  // Real-time status polling when on UPI screen
+  // Real-time automatic status polling when on UPI screen
   useEffect(() => {
     if (checkoutStep === 'upi_payment' && activeOrder && paymentStatus !== 'PAID') {
       pollingRef.current = setInterval(async () => {
@@ -84,10 +81,10 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
             triggerConfetti();
             setTimeout(() => {
               setCheckoutStep('success');
-            }, 1200);
+            }, 900);
           }
         }
-      }, 2500);
+      }, 2000);
 
       return () => {
         if (pollingRef.current) clearInterval(pollingRef.current);
@@ -189,59 +186,14 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
     }
   };
 
-  const handleVerifyUtr = async (e) => {
-    e.preventDefault();
-    if (!activeOrder) return;
-
-    const cleanUtr = utrNumber.trim().replace(/[\s-]/g, '');
-    if (!cleanUtr || cleanUtr.length !== 12 || !/^\d{12}$/.test(cleanUtr)) {
-      setVerifyError('Please enter a valid 12-digit numeric Bank Reference / UTR Number.');
-      return;
-    }
-
-    setIsVerifying(true);
-    setVerifyError('');
-    setPaymentStatus('PROCESSING');
-
-    try {
-      const result = await verifyPayment(activeOrder.id, cleanUtr);
-      setIsVerifying(false);
-
-      if (result.success) {
-        setPaymentStatus('PAID');
-        const updated = {
-          ...activeOrder,
-          paymentStatus: 'PAID',
-          status: 'Confirmed',
-          transactionId: cleanUtr
-        };
-        setActiveOrder(updated);
-        setCompletedOrder(updated);
-        triggerConfetti();
-
-        // Transition to success screen
-        setTimeout(() => {
-          setCheckoutStep('success');
-        }, 1200);
-      } else {
-        setPaymentStatus('FAILED');
-        setVerifyError(result.error || 'Payment verification failed. Invalid or duplicate UTR.');
-      }
-    } catch (err) {
-      setIsVerifying(false);
-      setPaymentStatus('FAILED');
-      setVerifyError(err.message || 'Error communicating with verification engine.');
-    }
-  };
-
   return (
     <>
       {!showInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           {/* Backdrop */}
           <div 
-            onClick={() => !isPlacing && !isVerifying && onClose()}
-            className="fixed inset-0 bg-brand-secondary/75 backdrop-blur-xs transition-opacity" 
+            onClick={() => !isPlacing && onClose()}
+            className="fixed inset-0 bg-gray-900/45 backdrop-blur-xs transition-opacity" 
           />
 
           <div className="relative bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-10 my-4 sm:my-8 animate-fadeIn">
@@ -260,9 +212,9 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                   <span>Back</span>
                 </button>
               )}
-              <h3 className="text-base sm:text-lg font-bold text-gray-900">
-                {checkoutStep === 'success' && 'Order Confirmed'}
-                {checkoutStep === 'upi_payment' && 'UPI Payment'}
+              <h3 className="font-sans text-base sm:text-lg font-semibold text-gray-900">
+                {checkoutStep === 'success' && (completedOrder?.paymentStatus === 'PAID' ? 'Payment Done Successfully' : 'Order Confirmed')}
+                {checkoutStep === 'upi_payment' && 'Scan & Pay — Anwar Store'}
                 {checkoutStep === 'form' && 'Checkout'}
               </h3>
             </div>
@@ -281,26 +233,21 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
           </div>
 
           {/* ========================================================= */}
-          {/* 1. UPI PAYMENT VERIFICATION SCREEN */}
+          {/* 1. UPI PAYMENT SCREEN (AUTOMATIC LIVE STATUS POLLING) */}
           {/* ========================================================= */}
           {checkoutStep === 'upi_payment' && activeOrder && (
-            <div className="p-4 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto bg-white">
               
               {/* Payment Status Indicator Banner */}
               <div className={`p-3.5 rounded-xl border flex items-center gap-3 transition-all ${
                 paymentStatus === 'PAID'
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                  : paymentStatus === 'PROCESSING'
-                  ? 'bg-sky-50 border-sky-300 text-sky-900'
                   : paymentStatus === 'FAILED'
                   ? 'bg-rose-50 border-rose-300 text-rose-900'
                   : 'bg-amber-50/90 border-amber-300 text-amber-900'
               }`}>
                 {paymentStatus === 'PAID' && (
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600 flex-shrink-0 animate-bounce" />
-                )}
-                {paymentStatus === 'PROCESSING' && (
-                  <Loader2 className="w-6 h-6 text-sky-600 animate-spin flex-shrink-0" />
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 flex-shrink-0" />
                 )}
                 {paymentStatus === 'FAILED' && (
                   <AlertCircle className="w-6 h-6 text-rose-600 flex-shrink-0" />
@@ -313,19 +260,19 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                 )}
 
                 <div className="flex-1 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold uppercase tracking-wider text-[11px]">
-                      Payment Status: <span className="font-black underline">{paymentStatus}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold uppercase tracking-wider text-[11px]">
+                      {paymentStatus === 'PAID' ? 'Payment Done Successfully' : `Payment Status: ${paymentStatus}`}
                     </span>
-                    <span className="text-[10px] bg-white/70 px-2 py-0.5 rounded-full font-mono font-semibold">
-                      Live Polling Active
+                    <span className="text-[10px] bg-white/80 px-2 py-0.5 rounded-full font-mono font-semibold flex items-center gap-1 border border-gray-200 text-gray-700">
+                      <Loader2 className={`w-3 h-3 ${paymentStatus === 'PAID' ? 'hidden' : 'animate-spin'}`} />
+                      {paymentStatus === 'PAID' ? 'Confirmed' : 'Checking Automatically'}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] opacity-90">
-                    {paymentStatus === 'PAID' && 'Payment verified successfully! Finalizing order confirmation...'}
-                    {paymentStatus === 'PROCESSING' && 'Verifying 12-digit UTR with bank settlement ledger...'}
-                    {paymentStatus === 'FAILED' && (verifyError || 'UTR validation failed. Please check your transaction reference.')}
-                    {paymentStatus === 'PENDING' && 'Awaiting UPI payment. Scan the QR standee below to complete settlement.'}
+                    {paymentStatus === 'PAID' && 'Payment done successfully! Opening your order receipt...'}
+                    {paymentStatus === 'FAILED' && (verifyError || 'Payment was declined or expired. Please retry.')}
+                    {paymentStatus === 'PENDING' && 'Scan the QR code or pay via any UPI app. Confirmation updates automatically once payment is received.'}
                   </p>
                 </div>
               </div>
@@ -333,61 +280,61 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
               {/* QR Standee & UPI Details Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                 
-                {/* Left Column: Real QR Standee Image */}
-                <div className="bg-brand-cream/60 border border-brand-gold/40 rounded-2xl p-4 flex flex-col items-center justify-center text-center shadow-xs">
-                  <div className="relative bg-white p-2 rounded-xl border border-brand-border/80 shadow-md max-w-[260px] w-full">
+                {/* Left Column: QR Standee Image */}
+                <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+                  <div className="relative bg-white p-2 rounded-xl border border-gray-200 shadow-sm max-w-[260px] w-full">
                     <img 
                       src="/assets/payment/anawar-store-gpay-qr.jpg" 
-                      alt="Anawar Store Google Pay Business Standee"
+                      alt="Anwar Store Google Pay QR"
                       className="w-full h-auto object-contain rounded-lg"
                       loading="eager"
                     />
                   </div>
 
-                  <div className="mt-3 text-center">
-                    <span className="text-[11px] font-bold text-brand-secondary block">
-                      Google Pay Business Standee
+                  <div className="mt-3 text-center space-y-0.5">
+                    <span className="font-sans text-sm font-semibold text-gray-900 block">
+                      Anwar Store
                     </span>
-                    <span className="text-[10px] text-brand-muted">
-                      Official Merchant QR for Anawar Store
+                    <span className="font-sans text-xs text-gray-600 block">
+                      Google Pay / BHIM / PhonePe / Paytm
                     </span>
                   </div>
                 </div>
 
-                {/* Right Column: Instructions, VPA Copy & Total Amount */}
+                {/* Right Column: Amount, UPI ID, & Direct UPI Link */}
                 <div className="space-y-3.5 flex flex-col justify-between">
                   
                   {/* Amount Payable Card */}
-                  <div className="bg-brand-surface p-4 rounded-xl border border-brand-border space-y-1">
-                    <span className="text-[11px] uppercase font-bold text-brand-muted block">
-                      Total Payable Wholesale Amount
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-1">
+                    <span className="text-[11px] uppercase font-semibold text-gray-500 block">
+                      Total Payable Amount
                     </span>
                     <div className="flex items-baseline gap-2">
-                      <span className="text-3xl font-serif font-black text-brand-primary">
+                      <span className="text-3xl font-sans font-bold text-gray-900 tabular-nums">
                         ₹{Number(activeOrder.totalAmount).toFixed(2)}
                       </span>
-                      <span className="text-xs text-brand-success font-bold bg-brand-success/10 px-2 py-0.5 rounded-full">
+                      <span className="text-xs text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                         Zero Surcharge
                       </span>
                     </div>
-                    <p className="text-[10px] text-brand-muted pt-0.5">
-                      Order Reference: <strong className="font-mono text-brand-secondary">{activeOrder.id}</strong>
+                    <p className="text-xs text-gray-600 pt-0.5">
+                      Order ID: <strong className="font-mono text-gray-900">{activeOrder.id}</strong>
                     </p>
                   </div>
 
                   {/* VPA / UPI ID Box with 1-Click Copy */}
-                  <div className="bg-white p-3.5 rounded-xl border border-brand-border space-y-2">
+                  <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-brand-muted font-medium">Merchant UPI ID:</span>
+                      <span className="text-gray-600 font-medium">Merchant UPI ID:</span>
                       <button
                         type="button"
                         onClick={handleCopyUpi}
-                        className="text-[11px] font-bold text-brand-primary hover:text-brand-primary-light flex items-center gap-1 transition-colors cursor-pointer bg-brand-primary/5 px-2 py-0.5 rounded-md"
+                        className="text-[11px] font-semibold text-gray-900 hover:bg-gray-100 flex items-center gap-1 transition-colors cursor-pointer bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-md"
                       >
                         {copiedUpi ? (
                           <>
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            <span className="text-emerald-700">Copied!</span>
+                            <span className="text-emerald-700">Copied</span>
                           </>
                         ) : (
                           <>
@@ -398,99 +345,35 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                       </button>
                     </div>
 
-                    <div className="bg-brand-surface/70 px-3 py-2 rounded-lg font-mono font-bold text-sm text-brand-secondary flex items-center justify-between select-all">
+                    <div className="bg-gray-50 border border-gray-200 px-3 py-2 rounded-lg font-mono font-bold text-sm text-gray-900 flex items-center justify-between select-all">
                       <span>9527898176@okbizaxis</span>
                     </div>
 
-                    <div className="text-[10px] text-brand-muted space-y-0.5">
-                      <div>Beneficiary: <strong className="text-brand-text">Anawar Store (Super Mashala)</strong></div>
-                      <div>Phone: <strong className="text-brand-text">+91 95278 98176</strong></div>
+                    <div className="font-sans text-xs text-gray-700 space-y-0.5 pt-0.5">
+                      <div>Payee Name: <span className="font-semibold text-gray-900">Anwar Store</span></div>
+                      <div>Phone: <span className="font-semibold text-gray-900">+91 95278 98176</span></div>
                     </div>
                   </div>
 
-                  {/* Step Instructions */}
-                  <div className="bg-brand-cream/50 p-3 rounded-xl border border-brand-border/60 text-[11px] text-brand-text space-y-1.5">
-                    <div className="font-bold text-brand-secondary text-xs flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-brand-primary" />
-                      Payment Steps:
-                    </div>
-                    <ol className="list-decimal pl-4 space-y-1 text-brand-muted">
-                      <li>Open GPay, PhonePe, Paytm, or BHIM.</li>
-                      <li>Scan the QR code or send to <strong>9527898176@okbizaxis</strong>.</li>
-                      <li>Enter exact amount: <strong>₹{Number(activeOrder.totalAmount).toFixed(2)}</strong>.</li>
-                      <li>Copy the <strong>12-digit UPI Ref / UTR</strong> number and paste below.</li>
+                  {/* Mobile Direct UPI App Button + Auto Instructions */}
+                  <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 text-xs text-gray-700 space-y-2.5">
+                    <a
+                      href={`upi://pay?pa=9527898176@okbizaxis&pn=Anwar%20Store&am=${Number(activeOrder.totalAmount).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Order ${activeOrder.id}`)}`}
+                      className="w-full py-2.5 px-4 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all shadow-xs"
+                    >
+                      <QrCode className="w-4 h-4" />
+                      <span>Open UPI App to Pay ₹{Number(activeOrder.totalAmount).toFixed(2)}</span>
+                    </a>
+                    <ol className="list-decimal pl-4 space-y-1 text-[11px] text-gray-600">
+                      <li>Scan the QR code or tap <strong>Open UPI App</strong> above.</li>
+                      <li>Complete payment of <strong>₹{Number(activeOrder.totalAmount).toFixed(2)}</strong> to <strong>Anwar Store</strong>.</li>
+                      <li>Do not close this screen — payment confirmation updates automatically.</li>
                     </ol>
                   </div>
 
                 </div>
 
               </div>
-
-              {/* UTR Input Form for Instant Verification */}
-              <form onSubmit={handleVerifyUtr} className="bg-brand-surface p-4 sm:p-5 rounded-2xl border border-brand-gold/60 space-y-3">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="utrInput" className="text-xs font-bold text-brand-secondary uppercase tracking-wide flex items-center gap-1.5">
-                    <QrCode className="w-4 h-4 text-brand-primary" />
-                    Enter 12-Digit UPI Transaction ID / Bank UTR *
-                  </label>
-                  <span className="text-[10px] text-brand-muted font-mono">
-                    {utrNumber.trim().length}/12 Digits
-                  </span>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    id="utrInput"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={12}
-                    value={utrNumber}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '').slice(0, 12);
-                      setUtrNumber(val);
-                      if (verifyError) setVerifyError('');
-                    }}
-                    placeholder="e.g. 432198765432"
-                    className="flex-1 px-4 py-3 bg-white border border-brand-border rounded-xl text-base font-mono font-bold text-brand-secondary tracking-widest placeholder:tracking-normal placeholder:font-sans placeholder:text-xs placeholder:text-gray-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
-                    disabled={isVerifying || paymentStatus === 'PAID'}
-                    required
-                  />
-
-                  <button
-                    type="submit"
-                    disabled={isVerifying || utrNumber.trim().length !== 12 || paymentStatus === 'PAID'}
-                    className="px-6 py-3 bg-brand-primary hover:bg-brand-primary-light disabled:opacity-50 text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {isVerifying ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-brand-gold" />
-                        <span>Verifying...</span>
-                      </>
-                    ) : paymentStatus === 'PAID' ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-400" />
-                        <span>Verified</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Verify Payment</span>
-                        <ArrowRight className="w-4 h-4 text-brand-gold" />
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {verifyError && (
-                  <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" />
-                    <span>{verifyError}</span>
-                  </div>
-                )}
-
-                <p className="text-[10px] text-brand-muted">
-                  The UPI Reference Number (UTR) is printed on your payment success receipt in Google Pay, PhonePe, or Paytm. Idempotency protected — each UTR is uniquely validated.
-                </p>
-              </form>
 
             </div>
           )}
@@ -505,14 +388,14 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
               </div>
 
               <div className="space-y-1">
-                <span className="text-xs font-bold text-brand-gold uppercase tracking-widest">
-                  {completedOrder.paymentStatus === 'PAID' ? 'Payment Verified & Booking Confirmed' : 'Booking Confirmed'}
+                <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider">
+                  {completedOrder.paymentStatus === 'PAID' ? 'Payment Done Successfully' : 'Order Confirmed'}
                 </span>
-                <h4 className="font-serif text-2xl font-bold text-brand-secondary">
+                <h4 className="font-sans text-2xl font-bold text-gray-900">
                   Thank You, {completedOrder.shopName}!
                 </h4>
-                <p className="text-xs text-brand-muted max-w-md mx-auto">
-                  Your wholesale order <strong className="text-brand-primary">{completedOrder.id}</strong> has been secured in the Super Mashala dispatch ledger.
+                <p className="text-xs text-gray-600 max-w-md mx-auto">
+                  Order <strong className="text-gray-900">{completedOrder.id}</strong> has been confirmed.
                 </p>
               </div>
 
@@ -774,7 +657,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                         <span className="text-[9px] bg-brand-gold/20 text-brand-gold-dark font-extrabold px-1.5 py-0.2 rounded">Fast</span>
                       </div>
                       <p className="text-[11px] text-brand-muted mt-0.5">
-                        Scan Anawar Store Google Pay QR standee with any UPI app &amp; verify instantly.
+                        Scan Anwar Store Google Pay QR standee with any UPI app.
                       </p>
                     </div>
                   </label>
