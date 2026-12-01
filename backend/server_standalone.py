@@ -291,10 +291,10 @@ def init_db():
         VALUES (?, ?, ?, ?, ?, ?)
         ''', cat)
 
-    # Seed Confirmed WhatsApp Products
+    # Seed Confirmed WhatsApp Products (preserve admin edits across restarts)
     for p in PRODUCTS_SEED:
         c.execute('''
-        INSERT OR REPLACE INTO products (
+        INSERT OR IGNORE INTO products (
             id, product_name, slug, category_id, description,
             packet_price, selling_unit, packet_size, pieces_per_packet, packet_weight,
             image_path, stock_quantity, is_active
@@ -847,6 +847,8 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             image = data.get("image") or data.get("image_path") or "/assets/icons/spice-icon.svg"
             desc = data.get("description", "")
             unit = data.get("sellingUnit", "Packet")
+            raw_active = data.get("isActive", data.get("is_active", True))
+            is_active_val = 1 if (raw_active is None or bool(raw_active)) else 0
 
             if not name or price <= 0:
                 self.send_response(400)
@@ -866,8 +868,8 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 id, product_name, slug, category_id, description,
                 packet_price, selling_unit, packet_size, pieces_per_packet, packet_weight,
                 image_path, stock_quantity, is_active
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-            ''', (prod_id, name, slug, cat_id, desc, price, unit, f"{pieces} Pcs" if pieces else "Packet", pieces, weight, image, stock))
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (prod_id, name, slug, cat_id, desc, price, unit, f"{pieces} Pcs" if pieces else "Packet", pieces, weight, image, stock, is_active_val))
             conn.commit()
             conn.close()
 
@@ -1232,14 +1234,18 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 updates.append("stock_quantity = ?")
                 vals.append(int(data.get("stock") or data.get("stock_quantity")))
             if "isActive" in data or "is_active" in data:
+                raw_active = data.get("isActive", data.get("is_active"))
                 updates.append("is_active = ?")
-                vals.append(1 if data.get("isActive") or data.get("is_active") else 0)
+                vals.append(1 if raw_active else 0)
             if "image" in data or "image_path" in data:
                 updates.append("image_path = ?")
                 vals.append(data.get("image") or data.get("image_path"))
             if "categoryId" in data or "category_id" in data:
                 updates.append("category_id = ?")
                 vals.append(data.get("categoryId") or data.get("category_id"))
+            if "description" in data:
+                updates.append("description = ?")
+                vals.append(data.get("description"))
 
             if updates:
                 updates.append("updated_at = CURRENT_TIMESTAMP")

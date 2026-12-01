@@ -35,6 +35,7 @@ import { useOrders } from '../../context/OrderContext';
 import { useAuth } from '../../context/AuthContext';
 import { CATEGORIES } from '../../data/categoriesData';
 import { OrderInvoiceModal } from '../../components/orders/OrderInvoiceModal';
+import { ProductImageUploader } from '../../components/admin/ProductImageUploader';
 
 export const AdminDashboard = ({ onClose }) => {
   const { 
@@ -98,6 +99,8 @@ export const AdminDashboard = ({ onClose }) => {
   // Product Editing State
   const [editingProduct, setEditingProduct] = useState(null);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
+  const [productModalError, setProductModalError] = useState('');
 
   // New Product Form (9 required fields)
   const [newProductForm, setNewProductForm] = useState({
@@ -109,7 +112,7 @@ export const AdminDashboard = ({ onClose }) => {
     customPieces: '',
     packetWeight: '',
     stock: 100,
-    image: '/assets/products/whole-spices/rai.png',
+    image: '',
     isActive: true,
     description: '',
   });
@@ -161,6 +164,13 @@ export const AdminDashboard = ({ onClose }) => {
 
   const handleSaveProductEdit = async () => {
     if (!editingProduct) return;
+    setProductModalError('');
+    const parsedPrice = parseFloat(editingProduct.packetPrice);
+    if (!editingProduct.name?.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
+      setProductModalError('Please enter a valid product name and positive packet price.');
+      return;
+    }
+
     const piecesVal = editingProduct.piecesOption === 'unconfirmed' 
       ? null 
       : editingProduct.piecesOption === '10' 
@@ -169,23 +179,37 @@ export const AdminDashboard = ({ onClose }) => {
       ? 12 
       : (editingProduct.customPieces ? parseInt(editingProduct.customPieces) : null);
 
-    await updateProduct({
+    setIsSavingProduct(true);
+    const result = await updateProduct({
       id: editingProduct.id,
-      name: editingProduct.name,
+      name: editingProduct.name.trim(),
       categoryId: editingProduct.categoryId,
-      packetPrice: parseFloat(editingProduct.packetPrice),
+      packetPrice: parsedPrice,
       piecesPerPacket: piecesVal,
       packetWeight: editingProduct.packetWeight || null,
-      stock: parseInt(editingProduct.stock),
+      stock: parseInt(editingProduct.stock || 0),
       isActive: editingProduct.isActive,
-      image: editingProduct.image,
+      image: editingProduct.image || '/assets/icons/spice-icon.svg',
       description: editingProduct.description || '',
     });
+    setIsSavingProduct(false);
+
+    if (result?.success === false) {
+      setProductModalError(result.error || 'Could not save product changes.');
+      return;
+    }
     setEditingProduct(null);
   };
 
   const handleCreateProduct = async (e) => {
     e.preventDefault();
+    setProductModalError('');
+    const parsedPrice = parseFloat(newProductForm.packetPrice);
+    if (!newProductForm.name?.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
+      setProductModalError('Please enter a valid product name and positive packet price.');
+      return;
+    }
+
     const piecesVal = newProductForm.piecesPerPacket === 'unconfirmed' || newProductForm.piecesPerPacket === ''
       ? null
       : newProductForm.piecesPerPacket === '10'
@@ -194,18 +218,25 @@ export const AdminDashboard = ({ onClose }) => {
       ? 12
       : (newProductForm.customPieces ? parseInt(newProductForm.customPieces) : null);
 
-    await addProduct({
-      name: newProductForm.name,
+    setIsSavingProduct(true);
+    const result = await addProduct({
+      name: newProductForm.name.trim(),
       categoryId: newProductForm.categoryId,
-      packetPrice: parseFloat(newProductForm.packetPrice),
+      packetPrice: parsedPrice,
       piecesPerPacket: piecesVal,
       packetWeight: newProductForm.packetWeight || null,
-      stock: parseInt(newProductForm.stock),
-      image: newProductForm.image,
+      stock: parseInt(newProductForm.stock || 0),
+      image: newProductForm.image || '/assets/icons/spice-icon.svg',
       isActive: newProductForm.isActive,
       description: newProductForm.description || '',
       sellingUnit: 'Packet',
     });
+    setIsSavingProduct(false);
+
+    if (result?.success === false) {
+      setProductModalError(result.error || 'Could not create product.');
+      return;
+    }
 
     setShowAddProductModal(false);
     setNewProductForm({
@@ -217,7 +248,7 @@ export const AdminDashboard = ({ onClose }) => {
       customPieces: '',
       packetWeight: '',
       stock: 100,
-      image: '/assets/products/whole-spices/rai.png',
+      image: '',
       isActive: true,
       description: '',
     });
@@ -661,7 +692,10 @@ export const AdminDashboard = ({ onClose }) => {
                 </div>
 
                 <button
-                  onClick={() => setShowAddProductModal(true)}
+                  onClick={() => {
+                    setProductModalError('');
+                    setShowAddProductModal(true);
+                  }}
                   className="px-4 py-2 bg-brand-primary text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-brand-primary-light transition-all shadow-sm cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -750,19 +784,22 @@ export const AdminDashboard = ({ onClose }) => {
 
                           <td className="py-3 px-4 text-right">
                             <button
-                              onClick={() => setEditingProduct({
-                                id: p.id,
-                                name: p.name,
-                                categoryId: p.categoryId || p.category_id,
-                                packetPrice: p.packetPrice ?? p.price,
-                                piecesOption: p.piecesPerPacket === 10 ? '10' : p.piecesPerPacket === 12 ? '12' : (p.piecesPerPacket ? 'custom' : 'unconfirmed'),
-                                customPieces: p.piecesPerPacket && p.piecesPerPacket !== 10 && p.piecesPerPacket !== 12 ? p.piecesPerPacket : '',
-                                packetWeight: p.packetWeight || '',
-                                stock: p.stock ?? p.stock_quantity ?? 100,
-                                image: p.image,
-                                isActive: p.isActive !== false && p.is_active !== 0,
-                                description: p.description || p.shortDescription || '',
-                              })}
+                              onClick={() => {
+                                setProductModalError('');
+                                setEditingProduct({
+                                  id: p.id,
+                                  name: p.name,
+                                  categoryId: p.categoryId || p.category_id,
+                                  packetPrice: p.packetPrice ?? p.price,
+                                  piecesOption: p.piecesPerPacket === 10 ? '10' : p.piecesPerPacket === 12 ? '12' : (p.piecesPerPacket ? 'custom' : 'unconfirmed'),
+                                  customPieces: p.piecesPerPacket && p.piecesPerPacket !== 10 && p.piecesPerPacket !== 12 ? p.piecesPerPacket : '',
+                                  packetWeight: p.packetWeight || '',
+                                  stock: p.stock ?? p.stock_quantity ?? 100,
+                                  image: p.image,
+                                  isActive: p.isActive !== false && p.is_active !== 0,
+                                  description: p.description || p.shortDescription || '',
+                                });
+                              }}
                               className="px-3 py-1.5 rounded-lg border border-gray-300 hover:border-brand-primary hover:bg-brand-surface text-gray-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5 text-brand-primary" />
@@ -1172,15 +1209,16 @@ export const AdminDashboard = ({ onClose }) => {
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-700 font-bold mb-1">Product Photograph (Path or URL)</label>
-                <input
-                  type="text"
-                  value={editingProduct.image}
-                  onChange={(e) => setEditingProduct({...editingProduct, image: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg text-[11px] font-mono"
-                />
-              </div>
+              <ProductImageUploader
+                value={editingProduct.image}
+                onChange={(imgData) => setEditingProduct((prev) => (prev ? { ...prev, image: imgData } : prev))}
+              />
+
+              {productModalError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">
+                  {productModalError}
+                </div>
+              )}
 
               <div className="flex items-center gap-2 pt-1">
                 <input
@@ -1199,15 +1237,17 @@ export const AdminDashboard = ({ onClose }) => {
             <div className="flex gap-2 justify-end pt-3 border-t border-gray-100">
               <button
                 onClick={() => setEditingProduct(null)}
-                className="px-4 py-2 rounded-xl border text-xs font-semibold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                disabled={isSavingProduct}
+                className="px-4 py-2 rounded-xl border text-xs font-semibold text-gray-600 hover:bg-gray-100 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveProductEdit}
-                className="px-5 py-2 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-light cursor-pointer shadow-sm"
+                disabled={isSavingProduct}
+                className="px-5 py-2 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-light cursor-pointer shadow-sm disabled:opacity-50"
               >
-                Save Changes
+                {isSavingProduct ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>
@@ -1345,17 +1385,17 @@ export const AdminDashboard = ({ onClose }) => {
                 />
               </div>
 
-              {/* Field 8: Product Image */}
-              <div>
-                <label className="block text-gray-700 font-bold mb-1">8. Product Image Path / URL</label>
-                <input
-                  type="text"
-                  placeholder="/assets/products/whole-spices/filename.jpg"
-                  value={newProductForm.image}
-                  onChange={(e) => setNewProductForm({...newProductForm, image: e.target.value})}
-                  className="w-full px-3 py-2 border rounded-lg text-[11px] font-mono"
-                />
-              </div>
+              {/* Field 8: Product Image Upload */}
+              <ProductImageUploader
+                value={newProductForm.image}
+                onChange={(imgData) => setNewProductForm((prev) => ({ ...prev, image: imgData }))}
+              />
+
+              {productModalError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">
+                  {productModalError}
+                </div>
+              )}
 
               {/* Field 9: Availability */}
               <div className="flex items-center gap-2 pt-1">
@@ -1375,15 +1415,17 @@ export const AdminDashboard = ({ onClose }) => {
                 <button
                   type="button"
                   onClick={() => setShowAddProductModal(false)}
-                  className="px-4 py-2 rounded-xl border text-xs font-semibold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                  disabled={isSavingProduct}
+                  className="px-4 py-2 rounded-xl border text-xs font-semibold text-gray-600 hover:bg-gray-100 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-light cursor-pointer shadow-sm"
+                  disabled={isSavingProduct}
+                  className="px-5 py-2 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primary-light cursor-pointer shadow-sm disabled:opacity-50"
                 >
-                  Create Product
+                  {isSavingProduct ? 'Creating...' : 'Create Product'}
                 </button>
               </div>
             </form>

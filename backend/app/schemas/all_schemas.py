@@ -79,6 +79,8 @@ class ProductCreate(BaseModel):
     image_path: Optional[str] = None
     description: Optional[str] = ""
     sellingUnit: Optional[str] = "Packet"
+    isActive: Optional[bool] = True
+    is_active: Optional[Any] = None
 
 class ProductUpdate(BaseModel):
     id: Optional[str] = None
@@ -99,6 +101,7 @@ class ProductUpdate(BaseModel):
     image_path: Optional[str] = None
     categoryId: Optional[str] = None
     category_id: Optional[str] = None
+    description: Optional[str] = None
 
 # Order Schemas
 class OrderItemPayload(BaseModel):

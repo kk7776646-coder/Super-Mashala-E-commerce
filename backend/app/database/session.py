@@ -341,10 +341,10 @@ def init_db():
                 VALUES (?, ?, ?, ?, ?, ?, 1)
                 ''', (cat[0], cat[1], cat[2], cat[3], cat[4], cat[5]))
 
-            # Seed WhatsApp Products
+            # Seed WhatsApp Products (preserve admin edits across restarts)
             for p in PRODUCTS_SEED:
                 c.execute('''
-                INSERT OR REPLACE INTO products (
+                INSERT OR IGNORE INTO products (
                     id, product_name, slug, category_id, description,
                     packet_price, selling_unit, packet_size, pieces_per_packet, packet_weight,
                     image_path, stock_quantity, is_active
@@ -481,7 +481,7 @@ def init_db():
                 ON CONFLICT (id) DO NOTHING
                 ''', (cat[0], cat[1], cat[2], cat[3], cat[4], cat[5]))
 
-            # Seed WhatsApp Products
+            # Seed WhatsApp Products (preserve admin edits across restarts)
             for p in PRODUCTS_SEED:
                 c.execute('''
                 INSERT INTO products (
@@ -489,10 +489,7 @@ def init_db():
                     packet_price, selling_unit, packet_size, pieces_per_packet, packet_weight,
                     image_path, stock_quantity, is_active
                 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (id) DO UPDATE SET
-                    packet_price = EXCLUDED.packet_price,
-                    pieces_per_packet = EXCLUDED.pieces_per_packet,
-                    stock_quantity = EXCLUDED.stock_quantity
+                ON CONFLICT (id) DO NOTHING
                 ''', p)
 
             # Seed admin allowlist

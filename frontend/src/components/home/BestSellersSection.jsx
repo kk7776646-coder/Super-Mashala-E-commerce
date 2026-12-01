@@ -40,9 +40,11 @@ export const BestSellersSection = ({
 
   const isDryFruitsSelected = selectedCategory === 'cat_dry_fruits' || activeTab === 'cat_dry_fruits';
 
-  const masalaCount = products.filter(p => p.categoryId === 'cat_masala_powder' || p.category_id === 'cat_masala_powder').length;
-  const wholeCount = products.filter(p => p.categoryId === 'cat_whole_spices' || p.category_id === 'cat_whole_spices').length;
-  const premiumCount = products.filter(p => p.categoryId === 'cat_premium_spices' || p.category_id === 'cat_premium_spices').length;
+  const activeProducts = products.filter(p => p.isActive !== false && p.is_active !== 0);
+  const masalaCount = activeProducts.filter(p => p.categoryId === 'cat_masala_powder' || p.category_id === 'cat_masala_powder').length;
+  const wholeCount = activeProducts.filter(p => p.categoryId === 'cat_whole_spices' || p.category_id === 'cat_whole_spices').length;
+  const premiumCount = activeProducts.filter(p => p.categoryId === 'cat_premium_spices' || p.category_id === 'cat_premium_spices').length;
+  const dryCount = activeProducts.filter(p => p.categoryId === 'cat_dry_fruits' || p.category_id === 'cat_dry_fruits').length;
 
   return (
     <section id="products-section" className="py-16 bg-brand-cream/60">
@@ -73,7 +75,7 @@ export const BestSellersSection = ({
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-gold'
               }`}
             >
-              All Products ({products.length})
+              All Products ({activeProducts.length})
             </button>
 
             <button
@@ -117,7 +119,7 @@ export const BestSellersSection = ({
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-gold'
               }`}
             >
-              Dry Fruits
+              Dry Fruits{dryCount > 0 ? ` (${dryCount})` : ''}
             </button>
           </div>
         </div>
@@ -132,7 +134,7 @@ export const BestSellersSection = ({
         )}
 
         {/* Product Grid or Special Clean Empty State for Dry Fruits */}
-        {isDryFruitsSelected ? (
+        {isDryFruitsSelected && filteredProducts.length === 0 ? (
           <div className="text-center py-16 bg-brand-card rounded-2xl border border-brand-border p-8 max-w-xl mx-auto space-y-4 shadow-sm">
             <div className="w-16 h-16 rounded-full bg-brand-gold/15 text-brand-gold-dark flex items-center justify-center mx-auto">
               <Sparkles className="w-8 h-8" />

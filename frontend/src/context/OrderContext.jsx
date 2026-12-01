@@ -35,12 +35,16 @@ export const OrderProvider = ({ children }) => {
   // Fetch real products from backend
   const fetchProductsFromBackend = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/products`);
+      const res = await fetch(`${API_BASE}/api/products`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
           setProducts(data);
-          localStorage.setItem('sm_products', JSON.stringify(data));
+          try {
+            localStorage.setItem('sm_products', JSON.stringify(data));
+          } catch {
+            // Skip caching when storage quota is tight
+          }
         }
       }
     } catch {
@@ -353,14 +357,23 @@ export const OrderProvider = ({ children }) => {
       });
       if (res.ok) {
         await fetchProductsFromBackend();
-        return true;
+        return { success: true };
       }
+      let errMsg = 'Failed to create product on server.';
+      try {
+        const errData = await res.json();
+        errMsg = errData.detail || errMsg;
+      } catch {
+        // fallback message
+      }
+      if (res.status === 401 && logoutAdmin) {
+        logoutAdmin();
+        errMsg = 'Admin session expired. Please sign in again.';
+      }
+      return { success: false, error: errMsg };
     } catch (err) {
-      console.error(err);
+      return { success: false, error: err.message || 'Network error while creating product.' };
     }
-    // Fallback local state
-    setProducts(prev => [newProdData, ...prev]);
-    return true;
   };
 
   // Admin updates product
@@ -375,26 +388,23 @@ export const OrderProvider = ({ children }) => {
       });
       if (res.ok) {
         await fetchProductsFromBackend();
-        return true;
+        return { success: true };
       }
+      let errMsg = 'Failed to save product updates on server.';
+      try {
+        const errData = await res.json();
+        errMsg = errData.detail || errMsg;
+      } catch {
+        // fallback message
+      }
+      if (res.status === 401 && logoutAdmin) {
+        logoutAdmin();
+        errMsg = 'Admin session expired. Please sign in again.';
+      }
+      return { success: false, error: errMsg };
     } catch (err) {
-      console.error(err);
+      return { success: false, error: err.message || 'Network error while updating product.' };
     }
-
-    // Fallback local update
-    setProducts(prev => prev.map(p => {
-      if (p.id === updatedData.id) {
-        return {
-          ...p,
-          ...updatedData,
-          price: updatedData.packetPrice ?? p.price,
-          packetPrice: updatedData.packetPrice ?? p.packetPrice,
-          stock: updatedData.stock ?? p.stock,
-        };
-      }
-      return p;
-    }));
-    return true;
   };
 
   return (

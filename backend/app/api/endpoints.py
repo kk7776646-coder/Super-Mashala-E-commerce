@@ -558,6 +558,8 @@ def create_product(payload: ProductCreate, admin_user: Dict[str, Any] = Depends(
     image = payload.image or payload.image_path or "/assets/icons/spice-icon.svg"
     desc = payload.description or ""
     unit = payload.sellingUnit or "Packet"
+    raw_active = payload.isActive if payload.isActive is not None else payload.is_active
+    is_active_val = 1 if (raw_active is None or bool(raw_active)) else 0
 
     if not name or price <= 0:
         raise HTTPException(status_code=400, detail="Valid product name and positive packet price required.")
@@ -574,8 +576,8 @@ def create_product(payload: ProductCreate, admin_user: Dict[str, Any] = Depends(
             id, product_name, slug, category_id, description,
             packet_price, selling_unit, packet_size, pieces_per_packet, packet_weight,
             image_path, stock_quantity, is_active
-        ) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, 1)
-        ''', (prod_id, name, slug, cat_id, desc, price, unit, f"{pieces} Pcs" if pieces else "Packet", pieces, weight, image, stock))
+        ) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+        ''', (prod_id, name, slug, cat_id, desc, price, unit, f"{pieces} Pcs" if pieces else "Packet", pieces, weight, image, stock, is_active_val))
 
     return {"success": True, "productId": prod_id, "message": "Product created successfully."}
 
@@ -615,14 +617,18 @@ def update_product(
         updates.append(f"stock_quantity = {placeholder}")
         vals.append(int(payload.stock if payload.stock is not None else payload.stock_quantity))
     if payload.isActive is not None or payload.is_active is not None:
+        raw_active = payload.isActive if payload.isActive is not None else payload.is_active
         updates.append(f"is_active = {placeholder}")
-        vals.append(1 if (payload.isActive or payload.is_active) else 0)
+        vals.append(1 if raw_active else 0)
     if payload.image is not None or payload.image_path is not None:
         updates.append(f"image_path = {placeholder}")
         vals.append(payload.image or payload.image_path)
     if payload.categoryId is not None or payload.category_id is not None:
         updates.append(f"category_id = {placeholder}")
         vals.append(payload.categoryId or payload.category_id)
+    if payload.description is not None:
+        updates.append(f"description = {placeholder}")
+        vals.append(payload.description)
 
     if updates:
         updates.append("updated_at = CURRENT_TIMESTAMP")
