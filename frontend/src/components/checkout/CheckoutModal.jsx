@@ -27,7 +27,7 @@ import confetti from 'canvas-confetti';
 
 export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAuth }) => {
   const { cart, subtotal, deliveryFee, grandTotal, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
   const { placeOrder, verifyPayment, checkPaymentStatus } = useOrders();
 
   const [checkoutStep, setCheckoutStep] = useState('form'); // 'form' | 'upi_payment' | 'success'
@@ -45,14 +45,26 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
   const [verifyError, setVerifyError] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
 
-  const [guestDetails, setGuestDetails] = useState({
-    shopName: 'Ganesh Kirana Store',
-    fullName: 'Ramesh Patil',
-    mobileNumber: '',
-    deliveryAddress: 'ulhasnager-05, Thane, Mumbai, PIN Code 421005'
-  });
+  const [deliveryDetails, setDeliveryDetails] = useState(() => ({
+    shopName: user?.shopName || '',
+    fullName: user?.fullName || '',
+    mobileNumber: user?.mobileNumber || '',
+    deliveryAddress: user?.deliveryAddress || ''
+  }));
 
   const pollingRef = useRef(null);
+
+  const triggerConfetti = () => {
+    try {
+      confetti({
+        particleCount: 90,
+        spread: 70,
+        origin: { y: 0.6 }
+      });
+    } catch {
+      // ignore
+    }
+  };
 
   // Real-time status polling when on UPI screen
   useEffect(() => {
@@ -86,18 +98,6 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
 
   if (!isOpen) return null;
 
-  const triggerConfetti = () => {
-    try {
-      confetti({
-        particleCount: 90,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
-    } catch {
-      // ignore
-    }
-  };
-
   const handleCopyUpi = () => {
     navigator.clipboard.writeText('9527898176@okbizaxis');
     setCopiedUpi(true);
@@ -117,18 +117,47 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
       return;
     }
 
+    const cleanShop = (deliveryDetails.shopName || user.shopName || '').trim() || 'Retail Kirana Store';
+    const cleanName = (deliveryDetails.fullName || user.fullName || '').trim() || 'Store Proprietor';
+    const cleanPhone = (deliveryDetails.mobileNumber || user.mobileNumber || '').replace(/\D/g, '');
+    const cleanAddr = (deliveryDetails.deliveryAddress || user.deliveryAddress || '').trim();
+
+    if (!cleanPhone || cleanPhone.length < 10) {
+      setVerifyError('Please enter a valid 10-digit mobile / WhatsApp number for delivery coordination.');
+      return;
+    }
+    if (!cleanAddr) {
+      setVerifyError('Please provide your delivery address.');
+      return;
+    }
+
     setIsPlacing(true);
 
     const customerData = {
       id: user.id,
-      shopName: user.shopName || 'Retail Kirana Store',
-      fullName: user.fullName || 'Store Proprietor',
-      mobileNumber: user.mobileNumber || '',
-      deliveryAddress: user.deliveryAddress || 'ulhasnager-05, Thane, Mumbai, pin code 421005',
+      shopName: cleanShop,
+      fullName: cleanName,
+      mobileNumber: cleanPhone,
+      deliveryAddress: cleanAddr,
       areaLocality: user.areaLocality || 'Ulhasnagar-05',
       city: user.city || 'Thane, Mumbai',
       role: 'customer'
     };
+
+    if (
+      updateProfile &&
+      (cleanShop !== user.shopName ||
+        cleanName !== user.fullName ||
+        cleanPhone !== user.mobileNumber ||
+        cleanAddr !== user.deliveryAddress)
+    ) {
+      updateProfile({
+        shopName: cleanShop,
+        fullName: cleanName,
+        mobileNumber: cleanPhone,
+        deliveryAddress: cleanAddr,
+      });
+    }
 
     try {
       const order = await placeOrder({
@@ -157,7 +186,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
     } catch (err) {
       console.error('Order placement error:', err);
       setIsPlacing(false);
-      setVerifyError('Failed to initiate order. Please verify cart items and retry.');
+      setVerifyError(err.message || 'Failed to initiate order. Please verify cart items and retry.');
     }
   };
 
@@ -586,20 +615,76 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                 </div>
 
                 {user ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <span className="text-brand-muted block text-[11px]">Retail Store:</span>
-                      <span className="font-bold text-brand-text">{user.shopName}</span>
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-brand-text mb-1">
+                          Retail Shop / Business Name *
+                        </label>
+                        <input
+                          type="text"
+                          value={deliveryDetails.shopName}
+                          onChange={(e) => {
+                            setDeliveryDetails(prev => ({ ...prev, shopName: e.target.value }));
+                            if (verifyError) setVerifyError('');
+                          }}
+                          placeholder="e.g. Ganesh Kirana Store"
+                          className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs font-semibold text-brand-secondary focus:outline-none focus:border-brand-primary"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-brand-text mb-1">
+                          Proprietor / Contact Name *
+                        </label>
+                        <input
+                          type="text"
+                          value={deliveryDetails.fullName}
+                          onChange={(e) => {
+                            setDeliveryDetails(prev => ({ ...prev, fullName: e.target.value }));
+                            if (verifyError) setVerifyError('');
+                          }}
+                          placeholder="Your Full Name"
+                          className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs font-semibold text-brand-secondary focus:outline-none focus:border-brand-primary"
+                          required
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-brand-muted block text-[11px]">Proprietor / Contact:</span>
-                      <span className="font-semibold text-brand-text">{user.fullName} ({user.mobileNumber || 'Mobile not provided'})</span>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <span className="text-brand-muted block text-[11px]">Delivery Location:</span>
-                      <span className="font-semibold text-brand-text">
-                        {user.deliveryAddress}, {user.areaLocality}, {user.city}
-                      </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-brand-text mb-1">
+                          10-Digit Mobile / WhatsApp Number *
+                        </label>
+                        <input
+                          type="tel"
+                          maxLength={10}
+                          value={deliveryDetails.mobileNumber}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                            setDeliveryDetails(prev => ({ ...prev, mobileNumber: digits }));
+                            if (verifyError) setVerifyError('');
+                          }}
+                          placeholder="Enter 10-digit mobile number"
+                          className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs font-semibold font-mono text-brand-secondary focus:outline-none focus:border-brand-primary"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-brand-text mb-1">
+                          Delivery Address &amp; Pincode *
+                        </label>
+                        <input
+                          type="text"
+                          value={deliveryDetails.deliveryAddress}
+                          onChange={(e) => {
+                            setDeliveryDetails(prev => ({ ...prev, deliveryAddress: e.target.value }));
+                            if (verifyError) setVerifyError('');
+                          }}
+                          placeholder="Shop No, Road, Locality, Pincode"
+                          className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs font-semibold text-brand-secondary focus:outline-none focus:border-brand-primary"
+                          required
+                        />
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -768,6 +853,14 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                   </span>
                 </div>
               </div>
+
+              {/* Checkout Form Error Notification */}
+              {verifyError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+                  <span>{verifyError}</span>
+                </div>
+              )}
 
               {/* Submit Button */}
               <button

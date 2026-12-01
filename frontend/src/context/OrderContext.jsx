@@ -2,25 +2,15 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { INITIAL_PRODUCTS } from '../data/productsData';
 import { API_BASE } from '../config/api';
 import { supabase } from '../config/supabase';
+import { useAuth } from './AuthContext';
 
 const OrderContext = createContext(null);
 
 export const OrderProvider = ({ children }) => {
+  const { user, accessToken, adminUser, logoutAdmin } = useAuth();
+
   // Real orders list - STRICTLY NO FAKE SEED ORDERS
-  const [orders, setOrders] = useState(() => {
-    try {
-      const purged = localStorage.getItem('sm_fake_orders_purged_final');
-      if (!purged) {
-        localStorage.removeItem('sm_orders');
-        localStorage.setItem('sm_fake_orders_purged_final', 'true');
-        return [];
-      }
-      const saved = localStorage.getItem('sm_orders');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [orders, setOrders] = useState([]);
 
   const [products, setProducts] = useState(() => {
     try {
@@ -31,7 +21,18 @@ export const OrderProvider = ({ children }) => {
     }
   });
 
-  // Fetch real products from SQLite backend
+  // Helper: retrieve active Supabase access token
+  const getCustomerToken = useCallback(async () => {
+    if (accessToken) return accessToken;
+    try {
+      const sessionRes = await supabase.auth.getSession();
+      return sessionRes?.data?.session?.access_token || '';
+    } catch {
+      return '';
+    }
+  }, [accessToken]);
+
+  // Fetch real products from backend
   const fetchProductsFromBackend = useCallback(async () => {
     try {
       const res = await fetch(`${API_BASE}/api/products`);
@@ -42,17 +43,27 @@ export const OrderProvider = ({ children }) => {
           localStorage.setItem('sm_products', JSON.stringify(data));
         }
       }
-    } catch (err) {
+    } catch {
       // Backend offline or local fallback
     }
   }, []);
 
-  // Fetch real orders from SQLite backend
+  // Fetch real orders scoped to authenticated customer or verified admin
   const fetchOrdersFromBackend = useCallback(async () => {
+    const token = await getCustomerToken();
+    const adminToken = adminUser?.sessionToken || '';
+
+    if (!token && !adminToken) {
+      setOrders([]);
+      localStorage.removeItem('sm_orders');
+      return;
+    }
+
     try {
-      const sessionRes = await supabase.auth.getSession();
-      const token = sessionRes?.data?.session?.access_token;
-      const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const headers = {};
+      if (adminToken) headers['X-Admin-Token'] = adminToken;
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       const res = await fetch(`${API_BASE}/api/orders`, { headers });
       if (res.ok) {
         const data = await res.json();
@@ -60,24 +71,21 @@ export const OrderProvider = ({ children }) => {
           setOrders(data);
           localStorage.setItem('sm_orders', JSON.stringify(data));
         }
+      } else if (res.status === 401 && adminToken && !token && logoutAdmin) {
+        logoutAdmin();
       }
-    } catch (err) {
+    } catch {
       // Backend offline or local fallback
     }
-  }, []);
+  }, [getCustomerToken, adminUser?.sessionToken, logoutAdmin]);
 
   useEffect(() => {
     fetchProductsFromBackend();
-    fetchOrdersFromBackend();
-  }, [fetchProductsFromBackend, fetchOrdersFromBackend]);
+  }, [fetchProductsFromBackend]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('sm_orders', JSON.stringify(orders));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [orders]);
+    fetchOrdersFromBackend();
+  }, [fetchOrdersFromBackend, user?.id, accessToken, adminUser?.sessionToken]);
 
   useEffect(() => {
     try {
@@ -89,6 +97,11 @@ export const OrderProvider = ({ children }) => {
 
   // Place a new wholesale order with atomic stock validation & historical snapshot preservation
   const placeOrder = async ({ customer, cartItems, subtotal, deliveryFee, totalAmount, paymentMethod, notes }) => {
+    const token = await getCustomerToken();
+    if (!token) {
+      throw new Error('Authentication required. Please log in before placing your order.');
+    }
+
     const orderNumber = Math.floor(100 + Math.random() * 900);
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '').slice(2, 6);
     const orderId = `SM-${dateStr}-${orderNumber}`;
@@ -122,31 +135,40 @@ export const OrderProvider = ({ children }) => {
       createdAt: new Date().toISOString(),
     };
 
-    // Atomic sync to backend DB
-    try {
-      const sessionRes = await supabase.auth.getSession();
-      const token = sessionRes?.data?.session?.access_token;
-      const headers = {
+    const res = await fetch(`${API_BASE}/api/orders`, {
+      method: 'POST',
+      headers: {
         'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-      };
-      const res = await fetch(`${API_BASE}/api/orders`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(newOrder)
-      });
-      if (res.ok) {
-        // Refresh products to get updated stock
-        fetchProductsFromBackend();
-      } else if (res.status === 401) {
-        throw new Error('Authentication required. Please log in before completing your order.');
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify(newOrder),
+    });
+
+    if (!res.ok) {
+      let errMsg = 'Failed to place order. Please verify cart items and try again.';
+      try {
+        const errData = await res.json();
+        errMsg = errData.detail || errMsg;
+      } catch {
+        // fallback message
       }
-    } catch (err) {
-      if (err.message && err.message.includes('Authentication')) {
-        throw err;
+      if (res.status === 401) {
+        errMsg = 'Your session has expired. Please log in again to place your order.';
       }
-      // Local fallback
+      throw new Error(errMsg);
     }
+
+    const resData = await res.json();
+    const persistedOrder = {
+      ...newOrder,
+      id: resData.orderId || newOrder.id,
+      orderNumber: resData.orderId || newOrder.orderNumber,
+      customerId: resData.customerId || newOrder.customerId,
+      totalAmount: resData.totalAmount ?? newOrder.totalAmount,
+    };
+
+    // Refresh products to get updated stock
+    fetchProductsFromBackend();
 
     // Update local product inventory immediately
     setProducts(prevProducts => {
@@ -164,8 +186,8 @@ export const OrderProvider = ({ children }) => {
       });
     });
 
-    setOrders(prev => [newOrder, ...prev]);
-    return newOrder;
+    setOrders(prev => [persistedOrder, ...prev]);
+    return persistedOrder;
   };
 
   // Record an invoice print event (supports duplicate copy stamping)
@@ -188,7 +210,7 @@ export const OrderProvider = ({ children }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderId })
       });
-    } catch (err) {
+    } catch {
       // Local state updated
     }
   };
@@ -207,12 +229,14 @@ export const OrderProvider = ({ children }) => {
     }));
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
       await fetch(`${API_BASE}/api/orders/${orderId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ status: newStatus })
       });
-    } catch (err) {
+    } catch {
       // Local state updated
     }
   };
@@ -231,12 +255,14 @@ export const OrderProvider = ({ children }) => {
     }));
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
       await fetch(`${API_BASE}/api/orders/${orderId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ payment_status: newPaymentStatus })
       });
-    } catch (err) {
+    } catch {
       // Local state updated
     }
   };
@@ -244,9 +270,14 @@ export const OrderProvider = ({ children }) => {
   // Real-time Payment Verification via 12-digit UTR
   const verifyPayment = async (orderId, transactionId) => {
     try {
+      const token = await getCustomerToken();
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
+
       const res = await fetch(`${API_BASE}/api/payments/verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ orderId, transactionId })
       });
       const data = await res.json();
@@ -280,7 +311,12 @@ export const OrderProvider = ({ children }) => {
   // Check real-time payment status
   const checkPaymentStatus = async (orderId) => {
     try {
-      const res = await fetch(`${API_BASE}/api/payments/status/${orderId}`);
+      const token = await getCustomerToken();
+      const headers = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
+
+      const res = await fetch(`${API_BASE}/api/payments/status/${orderId}`, { headers });
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.paymentStatus === 'PAID') {
@@ -308,9 +344,11 @@ export const OrderProvider = ({ children }) => {
   // Admin adds a product
   const addProduct = async (newProdData) => {
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
       const res = await fetch(`${API_BASE}/api/products`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(newProdData)
       });
       if (res.ok) {
@@ -328,9 +366,11 @@ export const OrderProvider = ({ children }) => {
   // Admin updates product
   const updateProduct = async (updatedData) => {
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
       const res = await fetch(`${API_BASE}/api/products`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(updatedData)
       });
       if (res.ok) {

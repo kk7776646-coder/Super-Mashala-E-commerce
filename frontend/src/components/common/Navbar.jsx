@@ -29,7 +29,7 @@ export const Navbar = ({
 
   // Orders count for currently logged-in customer
   const customerOrdersCount = user
-    ? orders.filter(o => o.customerId === user.id).length
+    ? orders.filter(o => (o.customerId && o.customerId === user.id) || (o.customer_id && o.customer_id === user.id)).length
     : 0;
 
   const handleNavClick = (sectionId) => {

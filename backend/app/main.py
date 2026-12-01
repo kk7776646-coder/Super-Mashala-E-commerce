@@ -55,7 +55,8 @@ def health_check():
         "status": "healthy" if db_health["connected"] else "degraded",
         "database": {
             "status": "connected" if db_health["connected"] else "error",
-            "provider": db_health.get("provider", "unknown")
+            "provider": db_health.get("provider", "unknown"),
+            "supabase_auth": db_health.get("supabase_status", "not_configured")
         },
         "service": "super-mashala-backend",
         "version": "1.0.0"

@@ -24,7 +24,19 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
-  const [authError, setAuthError] = useState(null);
+  const [authError, setAuthError] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+    const hashParams = new URLSearchParams(hashStr);
+    const oauthErr = searchParams.get('error') || hashParams.get('error');
+    const oauthDesc = searchParams.get('error_description') || hashParams.get('error_description');
+    if (!oauthErr) return null;
+    const cleanDesc = oauthDesc ? decodeURIComponent(oauthDesc.replace(/\+/g, ' ')) : '';
+    return oauthErr === 'access_denied'
+      ? 'Google sign-in was cancelled. Please try again or log in with email.'
+      : cleanDesc || `Authentication failed (${oauthErr}). Please try again.`;
+  });
   const [adminAuthError, setAdminAuthError] = useState(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
@@ -51,8 +63,43 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  // Helper: sync authenticated Supabase user profile to backend database
+  const syncProfileToBackend = useCallback(async (accessToken, profileData) => {
+    if (!accessToken || !profileData) return;
+    try {
+      await fetch(`${API_BASE}/api/auth/sync-profile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          fullName: profileData.fullName,
+          shopName: profileData.shopName,
+          mobileNumber: profileData.mobileNumber,
+          deliveryAddress: profileData.deliveryAddress,
+          city: profileData.city,
+          areaLocality: profileData.areaLocality,
+          avatarUrl: profileData.avatarUrl,
+        }),
+      });
+    } catch {
+      // Non-fatal if backend is temporarily waking up
+    }
+  }, []);
+
   // Sync Supabase Auth state on load & on changes
   useEffect(() => {
+    // 0. Clean OAuth error query/hash params from URL if present
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      const hashParams = new URLSearchParams(hashStr);
+      if (searchParams.get('error') || hashParams.get('error')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
     // 1. Get initial session
     supabase.auth.getSession().then(({ data: { session: initSession }, error }) => {
       if (error) {
@@ -62,6 +109,7 @@ export const AuthProvider = ({ children }) => {
         setSession(initSession);
         const profile = buildCustomerProfile(initSession.user);
         setUser(profile);
+        syncProfileToBackend(initSession.access_token, profile);
       }
       setAuthLoading(false);
     }).catch(err => {
@@ -79,6 +127,9 @@ export const AuthProvider = ({ children }) => {
         setSession(currentSession);
         const profile = buildCustomerProfile(currentSession.user);
         setUser(profile);
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+          syncProfileToBackend(currentSession.access_token, profile);
+        }
       } else if (event === 'SIGNED_OUT') {
         setSession(null);
         setUser(null);
@@ -89,7 +140,7 @@ export const AuthProvider = ({ children }) => {
     return () => {
       subscription.unsubscribe();
     };
-  }, [buildCustomerProfile]);
+  }, [buildCustomerProfile, syncProfileToBackend]);
 
   // Persist user in localStorage for fast UI rendering
   useEffect(() => {
@@ -283,7 +334,7 @@ export const AuthProvider = ({ children }) => {
     }
 
     try {
-      const { data, error } = await supabase.auth.updateUser({
+      const { error } = await supabase.auth.updateUser({
         password: newPassword,
       });
 
@@ -311,23 +362,38 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setSession(null);
     localStorage.removeItem('sm_customer_user');
+    sessionStorage.removeItem('pending_checkout');
   };
 
   // 7. Update Profile
   const updateProfile = async (updatedData) => {
-    setUser(prev => prev ? { ...prev, ...updatedData, role: 'customer' } : null);
+    let mergedProfile = null;
+    setUser(prev => {
+      if (!prev) return null;
+      mergedProfile = { ...prev, ...updatedData, role: 'customer' };
+      return mergedProfile;
+    });
     try {
-      await supabase.auth.updateUser({
+      const { data } = await supabase.auth.updateUser({
         data: {
           full_name: updatedData.fullName,
           shop_name: updatedData.shopName,
           phone: updatedData.mobileNumber,
+          mobile_number: updatedData.mobileNumber,
           delivery_address: updatedData.deliveryAddress,
           city: updatedData.city,
           area_locality: updatedData.areaLocality,
         }
       });
-    } catch (e) {
+      if (data?.user) {
+        const refreshed = buildCustomerProfile(data.user);
+        setUser(refreshed);
+        mergedProfile = refreshed;
+      }
+      if (session?.access_token && mergedProfile) {
+        syncProfileToBackend(session.access_token, mergedProfile);
+      }
+    } catch {
       // ignore
     }
   };

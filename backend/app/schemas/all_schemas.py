@@ -46,6 +46,21 @@ class GoogleAuthPayload(BaseModel):
     sub: Optional[str] = None
     picture: Optional[str] = None
 
+class ProfileSyncPayload(BaseModel):
+    full_name: Optional[str] = None
+    fullName: Optional[str] = None
+    shop_name: Optional[str] = None
+    shopName: Optional[str] = None
+    mobile_number: Optional[str] = None
+    mobileNumber: Optional[str] = None
+    delivery_address: Optional[str] = None
+    deliveryAddress: Optional[str] = None
+    city: Optional[str] = None
+    area_locality: Optional[str] = None
+    areaLocality: Optional[str] = None
+    avatar_url: Optional[str] = None
+    avatarUrl: Optional[str] = None
+
 # Product Schemas
 class ProductCreate(BaseModel):
     name: str

@@ -22,7 +22,7 @@ import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { ChevronUp } from 'lucide-react';
 
 function SuperMashalaApp() {
-  const { user, adminUser } = useAuth();
+  const { user, adminUser, authError, isPasswordRecovery } = useAuth();
   const [activeSection, setActiveSection] = useState('home');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,6 +35,13 @@ function SuperMashalaApp() {
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
+
+  // Open auth modal automatically if OAuth returned an error or user clicked password recovery email link
+  useEffect(() => {
+    if (isPasswordRecovery || (authError && !user)) {
+      setIsAuthOpen(true);
+    }
+  }, [isPasswordRecovery, authError, user]);
 
   // Resume checkout automatically when customer authenticates
   useEffect(() => {
@@ -262,12 +269,14 @@ function SuperMashalaApp() {
         }}
       />
 
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-        onOrderPlacedSuccess={() => setIsOrdersOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
-      />
+      {isCheckoutOpen && (
+        <CheckoutModal
+          isOpen={isCheckoutOpen}
+          onClose={() => setIsCheckoutOpen(false)}
+          onOrderPlacedSuccess={() => setIsOrdersOpen(true)}
+          onOpenAuth={() => setIsAuthOpen(true)}
+        />
+      )}
 
       <AuthModal
         isOpen={isAuthOpen}

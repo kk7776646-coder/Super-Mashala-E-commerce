@@ -25,10 +25,14 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
 
   if (!isOpen) return null;
 
-  // Filter orders for the logged in shopkeeper (or show all if admin)
+  // Filter orders for the logged in customer (never match empty strings)
   const customerOrders = user
-    ? orders.filter(o => o.customerId === user.id || o.contactNumber === user.mobileNumber)
-    : orders;
+    ? orders.filter(o => (
+        (o.customerId && o.customerId === user.id) ||
+        (o.customer_id && o.customer_id === user.id) ||
+        (user.mobileNumber && user.mobileNumber.trim().length >= 10 && o.contactNumber === user.mobileNumber)
+      ))
+    : [];
 
   const statusSteps = ['Order Placed', 'Confirmed', 'Packing', 'Out for Delivery', 'Delivered'];
 
@@ -39,7 +43,13 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
   const handle1ClickReorder = (order) => {
     order.items.forEach(item => {
       addToCart(
-        { id: item.productId, name: item.name, image: item.image, categoryName: 'Reordered' },
+        {
+          id: item.productId,
+          name: item.name,
+          image: item.image,
+          piecesPerPacket: item.piecesPerPacket,
+          categoryName: 'Reordered',
+        },
         { id: item.variantId, packetWeight: item.packetWeight, price: item.price, stock: 50 },
         item.quantity
       );

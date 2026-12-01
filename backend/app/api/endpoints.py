@@ -11,8 +11,11 @@ from ..core.config import settings
 from ..core.security import (
     get_password_hash,
     verify_password,
+    create_admin_session_token,
     get_current_user,
-    get_optional_current_user
+    get_optional_current_user,
+    get_optional_admin,
+    get_current_admin,
 )
 from ..schemas.all_schemas import (
     UserRegister,
@@ -21,6 +24,7 @@ from ..schemas.all_schemas import (
     AdminLogin,
     AdminResetPassword,
     GoogleAuthPayload,
+    ProfileSyncPayload,
     ProductCreate,
     ProductUpdate,
     OrderCreatePayload,
@@ -178,6 +182,180 @@ def google_auth(payload: GoogleAuthPayload):
 
     return {"success": True, "user": user_record}
 
+def _upsert_customer_profile(
+    cursor,
+    placeholder: str,
+    user_id: str,
+    email: str = "",
+    full_name: str = "Retail Partner",
+    shop_name: str = "Retail Store",
+    mobile_number: str = "",
+    delivery_address: str = "",
+    city: str = "Thane, Mumbai",
+    area_locality: str = "Ulhasnagar-05",
+    avatar_url: str = "",
+):
+    """Safely insert or update a customer profile keyed by Supabase user ID without duplicates."""
+    clean_email = (email or "").strip().lower()
+    clean_phone = (mobile_number or "").strip()
+
+    cursor.execute(f"SELECT id, mobile_number FROM profiles WHERE id = {placeholder}", (user_id,))
+    existing = row_to_dict(cursor, cursor.fetchone())
+
+    if not existing and clean_email:
+        cursor.execute(f"SELECT id, mobile_number FROM profiles WHERE LOWER(email) = {placeholder}", (clean_email,))
+        existing = row_to_dict(cursor, cursor.fetchone())
+
+    # Avoid unique constraint collision on mobile_number
+    safe_phone = clean_phone or None
+    if safe_phone:
+        cursor.execute(f"SELECT id FROM profiles WHERE mobile_number = {placeholder}", (safe_phone,))
+        phone_owner = cursor.fetchone()
+        if phone_owner and (not existing or phone_owner[0] != existing["id"]):
+            safe_phone = existing.get("mobile_number") if existing else None
+
+    if existing:
+        cursor.execute(
+            f'''
+            UPDATE profiles
+            SET full_name = COALESCE(NULLIF({placeholder}, ''), full_name),
+                shop_name = COALESCE(NULLIF({placeholder}, ''), shop_name),
+                mobile_number = COALESCE({placeholder}, mobile_number),
+                email = COALESCE(NULLIF({placeholder}, ''), email),
+                delivery_address = COALESCE(NULLIF({placeholder}, ''), delivery_address),
+                city = COALESCE(NULLIF({placeholder}, ''), city),
+                area_locality = COALESCE(NULLIF({placeholder}, ''), area_locality),
+                avatar_url = COALESCE(NULLIF({placeholder}, ''), avatar_url)
+            WHERE id = {placeholder}
+            ''',
+            (
+                full_name,
+                shop_name,
+                safe_phone,
+                clean_email,
+                delivery_address,
+                city,
+                area_locality,
+                avatar_url,
+                existing["id"],
+            ),
+        )
+        return existing["id"]
+
+    cursor.execute(
+        f'''
+        INSERT INTO profiles (
+            id, full_name, shop_name, mobile_number, email,
+            delivery_address, city, area_locality, avatar_url, role
+        ) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, 'customer')
+        ''',
+        (
+            user_id,
+            full_name or "Retail Partner",
+            shop_name or "Retail Store",
+            safe_phone,
+            clean_email or None,
+            delivery_address or "",
+            city or "Thane, Mumbai",
+            area_locality or "Ulhasnagar-05",
+            avatar_url or "",
+        ),
+    )
+    return user_id
+
+
+def _hydrate_order(cursor, od: Dict[str, Any], placeholder: str) -> Dict[str, Any]:
+    """Attach camelCase aliases, order_items, and invoice print count to an order row."""
+    od["orderNumber"] = od.get("order_number") or od["id"]
+    od["customerId"] = od.get("customer_id")
+    od["customerName"] = od.get("customer_name")
+    od["shopName"] = od.get("shop_name")
+    od["contactNumber"] = od.get("contact_number")
+    od["deliveryAddress"] = od.get("delivery_address")
+    od["subtotal"] = float(od.get("subtotal") or od.get("subtotal_amount") or 0.0)
+    od["deliveryFee"] = float(od.get("delivery_fee") or 0.0)
+    od["totalAmount"] = float(od.get("total_amount") or 0.0)
+    od["paymentMethod"] = od.get("payment_method")
+    od["paymentStatus"] = od.get("payment_status")
+    od["status"] = od.get("order_status") or od.get("status")
+    od["transactionId"] = od.get("transaction_id")
+    od["paymentVerifiedAt"] = od.get("payment_verified_at")
+    if od.get("created_at") is not None:
+        od["createdAt"] = str(od.get("created_at"))
+
+    cursor.execute(f"SELECT * FROM order_items WHERE order_id = {placeholder}", (od["id"],))
+    item_rows = [row_to_dict(cursor, i) for i in cursor.fetchall()]
+    od["items"] = []
+    for itmd in item_rows:
+        od["items"].append({
+            "id": itmd["id"],
+            "productId": itmd["product_id"],
+            "variantId": itmd.get("variant_id"),
+            "name": itmd.get("product_name_snapshot") or itmd.get("product_name"),
+            "price": float(itmd.get("packet_price_snapshot") or itmd.get("unit_price") or 0.0),
+            "quantity": int(itmd.get("packet_quantity") or itmd.get("quantity") or 1),
+            "piecesPerPacket": itmd.get("pieces_per_packet_snapshot"),
+            "packetWeight": itmd.get("packet_weight_snapshot") or itmd.get("packet_weight"),
+            "itemTotal": float(itmd.get("line_total") or itmd.get("item_total") or 0.0),
+            "image": itmd.get("image_url"),
+        })
+
+    cursor.execute(f"SELECT print_count FROM invoices WHERE order_id = {placeholder}", (od["id"],))
+    inv = cursor.fetchone()
+    od["invoicePrintCount"] = inv[0] if inv else 1
+    return od
+
+
+@router.post("/auth/sync-profile")
+def sync_customer_profile(
+    payload: ProfileSyncPayload,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Sync authenticated Supabase user profile to database without creating duplicates."""
+    cust_id = current_user.get("id") or current_user.get("sub")
+    meta = current_user.get("user_metadata") or {}
+    email = current_user.get("email") or ""
+    full_name = payload.full_name or payload.fullName or meta.get("full_name") or meta.get("name") or (email.split("@")[0] if email else "Retail Partner")
+    shop_name = payload.shop_name or payload.shopName or meta.get("shop_name") or f"{full_name.split(' ')[0]} Kirana"
+    mobile = payload.mobile_number or payload.mobileNumber or current_user.get("phone") or meta.get("phone") or meta.get("mobile_number") or ""
+    address = payload.delivery_address or payload.deliveryAddress or meta.get("delivery_address") or ""
+    city = payload.city or meta.get("city") or "Thane, Mumbai"
+    locality = payload.area_locality or payload.areaLocality or meta.get("area_locality") or "Ulhasnagar-05"
+    avatar = payload.avatar_url or payload.avatarUrl or current_user.get("avatar_url") or ""
+
+    placeholder = "%s" if db_wrapper.is_postgres else "?"
+    with get_db() as conn:
+        cursor = conn.cursor()
+        _upsert_customer_profile(
+            cursor,
+            placeholder,
+            user_id=cust_id,
+            email=email,
+            full_name=full_name,
+            shop_name=shop_name,
+            mobile_number=mobile,
+            delivery_address=address,
+            city=city,
+            area_locality=locality,
+            avatar_url=avatar,
+        )
+
+    return {
+        "success": True,
+        "user": {
+            "id": cust_id,
+            "email": email,
+            "fullName": full_name,
+            "shopName": shop_name,
+            "mobileNumber": mobile,
+            "deliveryAddress": address,
+            "city": city,
+            "areaLocality": locality,
+            "role": "customer",
+        },
+    }
+
+
 @router.post("/admin/auth/google")
 @router.post("/admin/auth/login")
 def admin_login(payload: AdminLogin):
@@ -212,7 +390,7 @@ def admin_login(payload: AdminLogin):
             detail="Access Denied: Invalid Admin Security Password. This portal is strictly restricted to the Super Mashala business owner."
         )
 
-    session_token = f"adm_sec_{uuid.uuid4().hex}"
+    session_token = create_admin_session_token(row.get("email") or identifier)
     return {
         "success": True,
         "sessionToken": session_token,
@@ -330,7 +508,7 @@ def get_products():
     return products
 
 @router.post("/products")
-def create_product(payload: ProductCreate):
+def create_product(payload: ProductCreate, admin_user: Dict[str, Any] = Depends(get_current_admin)):
     name = payload.name.strip()
     cat_id = payload.categoryId or "cat_whole_spices"
     price = float(payload.packetPrice if payload.packetPrice is not None else (payload.price or 0.0))
@@ -366,7 +544,11 @@ def create_product(payload: ProductCreate):
 @router.patch("/products/{prod_id}")
 @router.put("/products")
 @router.put("/products/{prod_id}")
-def update_product(payload: ProductUpdate, prod_id: Optional[str] = None):
+def update_product(
+    payload: ProductUpdate,
+    prod_id: Optional[str] = None,
+    admin_user: Dict[str, Any] = Depends(get_current_admin),
+):
     target_id = payload.id or prod_id
     if not target_id:
         raise HTTPException(status_code=400, detail="Product ID required.")
@@ -459,6 +641,21 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
         phone = payload.contactNumber or payload.contact_number or current_user.get("phone") or user_meta.get("phone") or ""
         addr = payload.deliveryAddress or payload.delivery_address or user_meta.get("delivery_address") or current_user.get("delivery_address") or ""
 
+        # Sync non-duplicated customer profile record in DB
+        _upsert_customer_profile(
+            cursor,
+            placeholder,
+            user_id=cust_id,
+            email=current_user.get("email") or "",
+            full_name=cust_name,
+            shop_name=s_name,
+            mobile_number=phone,
+            delivery_address=addr,
+            city=user_meta.get("city") or "Thane, Mumbai",
+            area_locality=user_meta.get("area_locality") or "Ulhasnagar-05",
+            avatar_url=current_user.get("avatar_url") or "",
+        )
+
         cursor.execute(f'''
         INSERT INTO orders (
             id, order_number, customer_id, customer_name, shop_name,
@@ -481,6 +678,8 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
             pay_status,
             payload.notes or ""
         ))
+
+        clamp_fn = "GREATEST" if db_wrapper.is_postgres else "MAX"
 
         # Insert items and deduct stock
         for itm in payload.items:
@@ -520,8 +719,8 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
                 img
             ))
 
-            # Atomically decrement stock
-            cursor.execute(f"UPDATE products SET stock_quantity = MAX(0, stock_quantity - {placeholder}) WHERE id = {placeholder}", (qty, pid))
+            # Atomically decrement stock (compatible with SQLite and PostgreSQL)
+            cursor.execute(f"UPDATE products SET stock_quantity = {clamp_fn}(0, stock_quantity - {placeholder}) WHERE id = {placeholder}", (qty, pid))
 
         # Initialize invoice record
         inv_id = f"INV-{order_id}"
@@ -533,6 +732,7 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
     return {
         "success": True,
         "orderId": order_id,
+        "customerId": cust_id,
         "totalAmount": total_amount,
         "status": "Order Placed",
         "paymentStatus": "PENDING"
@@ -541,67 +741,45 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
 @router.get("/orders")
 def get_orders(
     customer_id: Optional[str] = None,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    admin_user: Optional[Dict[str, Any]] = Depends(get_optional_admin),
 ):
+    if not current_user and not admin_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required to view orders."
+        )
+
     with get_db() as conn:
         cursor = conn.cursor()
         placeholder = "%s" if db_wrapper.is_postgres else "?"
 
-        effective_cust_id = customer_id
-        if not effective_cust_id and current_user and current_user.get("role") != "admin":
-            effective_cust_id = current_user.get("id") or current_user.get("sub")
-
-        if effective_cust_id:
-            cursor.execute(f"SELECT * FROM orders WHERE customer_id = {placeholder} ORDER BY created_at DESC", (effective_cust_id,))
+        if admin_user:
+            if customer_id:
+                cursor.execute(f"SELECT * FROM orders WHERE customer_id = {placeholder} ORDER BY created_at DESC", (customer_id,))
+            else:
+                cursor.execute("SELECT * FROM orders ORDER BY created_at DESC")
         else:
-            cursor.execute("SELECT * FROM orders ORDER BY created_at DESC")
-        
+            effective_cust_id = current_user.get("id") or current_user.get("sub")
+            cursor.execute(f"SELECT * FROM orders WHERE customer_id = {placeholder} ORDER BY created_at DESC", (effective_cust_id,))
+
         rows = [row_to_dict(cursor, r) for r in cursor.fetchall()]
-        orders = []
-
-        for od in rows:
-            od["orderNumber"] = od.get("order_number") or od["id"]
-            od["customerName"] = od.get("customer_name")
-            od["shopName"] = od.get("shop_name")
-            od["contactNumber"] = od.get("contact_number")
-            od["deliveryAddress"] = od.get("delivery_address")
-            od["subtotal"] = float(od.get("subtotal") or od.get("subtotal_amount") or 0.0)
-            od["deliveryFee"] = float(od.get("delivery_fee") or 0.0)
-            od["totalAmount"] = float(od.get("total_amount") or 0.0)
-            od["paymentMethod"] = od.get("payment_method")
-            od["paymentStatus"] = od.get("payment_status")
-            od["status"] = od.get("order_status") or od.get("status")
-            od["transactionId"] = od.get("transaction_id")
-            od["paymentVerifiedAt"] = od.get("payment_verified_at")
-
-            cursor.execute(f"SELECT * FROM order_items WHERE order_id = {placeholder}", (od["id"],))
-            item_rows = [row_to_dict(cursor, i) for i in cursor.fetchall()]
-            od["items"] = []
-            for itmd in item_rows:
-                od["items"].append({
-                    "id": itmd["id"],
-                    "productId": itmd["product_id"],
-                    "name": itmd.get("product_name_snapshot") or itmd.get("product_name"),
-                    "price": float(itmd.get("packet_price_snapshot") or itmd.get("unit_price") or 0.0),
-                    "quantity": int(itmd.get("packet_quantity") or itmd.get("quantity") or 1),
-                    "piecesPerPacket": itmd.get("pieces_per_packet_snapshot"),
-                    "packetWeight": itmd.get("packet_weight_snapshot") or itmd.get("packet_weight"),
-                    "itemTotal": float(itmd.get("line_total") or itmd.get("item_total") or 0.0),
-                    "image": itmd.get("image_url")
-                })
-
-            cursor.execute(f"SELECT print_count FROM invoices WHERE order_id = {placeholder}", (od["id"],))
-            inv = cursor.fetchone()
-            od["invoicePrintCount"] = inv[0] if inv else 1
-            orders.append(od)
+        orders = [_hydrate_order(cursor, od, placeholder) for od in rows]
 
     return orders
 
 @router.get("/orders/{order_id}")
 def get_order_by_id(
     order_id: str,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    admin_user: Optional[Dict[str, Any]] = Depends(get_optional_admin),
 ):
+    if not current_user and not admin_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required to view order details."
+        )
+
     with get_db() as conn:
         cursor = conn.cursor()
         placeholder = "%s" if db_wrapper.is_postgres else "?"
@@ -610,44 +788,21 @@ def get_order_by_id(
         if not row:
             raise HTTPException(status_code=404, detail="Order not found")
         od = row_to_dict(cursor, row)
-        od["orderNumber"] = od.get("order_number") or od["id"]
-        od["customerName"] = od.get("customer_name")
-        od["shopName"] = od.get("shop_name")
-        od["contactNumber"] = od.get("contact_number")
-        od["deliveryAddress"] = od.get("delivery_address")
-        od["subtotal"] = float(od.get("subtotal") or od.get("subtotal_amount") or 0.0)
-        od["deliveryFee"] = float(od.get("delivery_fee") or 0.0)
-        od["totalAmount"] = float(od.get("total_amount") or 0.0)
-        od["paymentMethod"] = od.get("payment_method")
-        od["paymentStatus"] = od.get("payment_status")
-        od["status"] = od.get("order_status") or od.get("status")
-        od["transactionId"] = od.get("transaction_id")
-        od["paymentVerifiedAt"] = od.get("payment_verified_at")
 
-        cursor.execute(f"SELECT * FROM order_items WHERE order_id = {placeholder}", (od["id"],))
-        item_rows = [row_to_dict(cursor, i) for i in cursor.fetchall()]
-        od["items"] = []
-        for itmd in item_rows:
-            od["items"].append({
-                "id": itmd["id"],
-                "productId": itmd["product_id"],
-                "name": itmd.get("product_name_snapshot") or itmd.get("product_name"),
-                "price": float(itmd.get("packet_price_snapshot") or itmd.get("unit_price") or 0.0),
-                "quantity": int(itmd.get("packet_quantity") or itmd.get("quantity") or 1),
-                "piecesPerPacket": itmd.get("pieces_per_packet_snapshot"),
-                "packetWeight": itmd.get("packet_weight_snapshot") or itmd.get("packet_weight"),
-                "itemTotal": float(itmd.get("line_total") or itmd.get("item_total") or 0.0),
-                "image": itmd.get("image_url")
-            })
+        if not admin_user:
+            auth_cust_id = current_user.get("id") or current_user.get("sub")
+            if od.get("customer_id") != auth_cust_id:
+                raise HTTPException(status_code=403, detail="Not authorized to view this order.")
 
-        cursor.execute(f"SELECT print_count FROM invoices WHERE order_id = {placeholder}", (od["id"],))
-        inv = cursor.fetchone()
-        od["invoicePrintCount"] = inv[0] if inv else 1
-        return od
+        return _hydrate_order(cursor, od, placeholder)
 
 @router.patch("/orders/{order_id}")
 @router.put("/orders/{order_id}")
-def update_order(order_id: str, payload: OrderUpdateStatus):
+def update_order(
+    order_id: str,
+    payload: OrderUpdateStatus,
+    admin_user: Dict[str, Any] = Depends(get_current_admin),
+):
     updates = []
     vals = []
     placeholder = "%s" if db_wrapper.is_postgres else "?"
@@ -678,7 +833,14 @@ def update_order(order_id: str, payload: OrderUpdateStatus):
 # 5. REAL-TIME PAYMENT VERIFICATION & WEBHOOKS
 # ----------------------------------------------------
 @router.post("/payments/verify")
-def verify_payment(payload: PaymentVerifyPayload):
+def verify_payment(
+    payload: PaymentVerifyPayload,
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    admin_user: Optional[Dict[str, Any]] = Depends(get_optional_admin),
+):
+    if not current_user and not admin_user:
+        raise HTTPException(status_code=401, detail="Authentication required to verify payment.")
+
     order_id = payload.orderId or payload.order_id
     raw_txn = str(payload.transactionId or payload.transaction_id or "").strip()
 
@@ -704,6 +866,11 @@ def verify_payment(payload: PaymentVerifyPayload):
         ord_row = row_to_dict(cursor, cursor.fetchone())
         if not ord_row:
             raise HTTPException(status_code=404, detail=f"Order {order_id} does not exist.")
+
+        if not admin_user:
+            auth_cust_id = current_user.get("id") or current_user.get("sub")
+            if ord_row.get("customer_id") != auth_cust_id:
+                raise HTTPException(status_code=403, detail="Not authorized to verify payment for this order.")
 
         real_order_id = ord_row["id"]
         total_amt = float(ord_row["total_amount"])
@@ -758,15 +925,27 @@ def verify_payment(payload: PaymentVerifyPayload):
     }
 
 @router.get("/payments/status/{order_id}")
-def get_payment_status(order_id: str):
+def get_payment_status(
+    order_id: str,
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    admin_user: Optional[Dict[str, Any]] = Depends(get_optional_admin),
+):
+    if not current_user and not admin_user:
+        raise HTTPException(status_code=401, detail="Authentication required to check payment status.")
+
     placeholder = "%s" if db_wrapper.is_postgres else "?"
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute(f"SELECT id, order_number, total_amount, payment_method, payment_status, order_status, transaction_id, payment_verified_at FROM orders WHERE id = {placeholder} OR order_number = {placeholder}", (order_id, order_id))
+        cursor.execute(f"SELECT id, order_number, customer_id, total_amount, payment_method, payment_status, order_status, transaction_id, payment_verified_at FROM orders WHERE id = {placeholder} OR order_number = {placeholder}", (order_id, order_id))
         row = row_to_dict(cursor, cursor.fetchone())
 
     if not row:
         raise HTTPException(status_code=404, detail="Order not found.")
+
+    if not admin_user:
+        auth_cust_id = current_user.get("id") or current_user.get("sub")
+        if row.get("customer_id") != auth_cust_id:
+            raise HTTPException(status_code=403, detail="Not authorized to check payment status for this order.")
 
     return {
         "success": True,
@@ -841,7 +1020,7 @@ def record_invoice_print(payload: InvoicePrintPayload):
 # 7. ADMIN METRICS
 # ----------------------------------------------------
 @router.get("/admin/metrics")
-def get_admin_metrics():
+def get_admin_metrics(admin_user: Dict[str, Any] = Depends(get_current_admin)):
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM orders")

@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { X, ShoppingBag, Check, ShieldCheck, Sparkles, PackageCheck } from 'lucide-react';
+import { X, ShoppingBag, Check, ShieldCheck, Sparkles } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
 export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
-  if (!product) return null;
-
   const { addToCart } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [isAdded, setIsAdded] = useState(false);
+
+  if (!product) return null;
 
   const price = Number(product.packetPrice ?? product.price ?? 0);
   const stock = Number(product.stock ?? product.stock_quantity ?? 100);
