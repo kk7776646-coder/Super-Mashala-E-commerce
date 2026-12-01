@@ -34,6 +34,7 @@ import { useOrders } from '../../context/OrderContext';
 import { useAuth } from '../../context/AuthContext';
 import { OrderInvoiceModal } from '../../components/orders/OrderInvoiceModal';
 import { ProductImageUploader } from '../../components/admin/ProductImageUploader';
+import { UserAvatar } from '../../components/common/UserAvatar';
 
 export const AdminDashboard = ({ onClose }) => {
   const { 
@@ -434,13 +435,16 @@ export const AdminDashboard = ({ onClose }) => {
 
         {/* Left Side Bottom: Admin Account & Logout Controls */}
         <div className="mt-6 pt-4 border-t border-gray-200 space-y-2.5 min-w-[220px]">
-          <div className="bg-gray-50 border border-gray-200 px-3 py-2 rounded-xl text-[11px]">
-            <span className="text-gray-500 block text-[10px] font-semibold uppercase tracking-wider">
-              Signed in as
-            </span>
-            <span className="font-bold text-gray-900 truncate block">
-              {adminUser?.email || adminUser?.phone || 'Administrator'}
-            </span>
+          <div className="bg-gray-50 border border-gray-200 px-3 py-2 rounded-xl text-[11px] flex items-center gap-2.5">
+            <UserAvatar user={adminUser} size="sm" fallbackClassName="bg-brand-primary text-white" />
+            <div className="min-w-0">
+              <span className="text-gray-500 block text-[10px] font-semibold uppercase tracking-wider">
+                Signed in as
+              </span>
+              <span className="font-bold text-gray-900 truncate block">
+                {adminUser?.email || adminUser?.phone || 'Administrator'}
+              </span>
+            </div>
           </div>
 
           <button
@@ -1223,9 +1227,11 @@ export const AdminDashboard = ({ onClose }) => {
                   {customersList.map(cust => (
                     <div key={cust.id} className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-3">
                       <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
-                        <div className="w-10 h-10 rounded-full bg-brand-primary text-white flex items-center justify-center font-bold text-sm">
-                          {cust.shopName?.charAt(0) || 'S'}
-                        </div>
+                        <UserAvatar
+                          user={{ name: cust.shopName || cust.name }}
+                          size="md"
+                          fallbackClassName="bg-brand-primary text-white"
+                        />
                         <div>
                           <h4 className="font-sans font-bold text-sm text-gray-900">{cust.shopName}</h4>
                           <p className="text-[11px] text-gray-500">{cust.name}</p>

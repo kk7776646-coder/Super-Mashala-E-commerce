@@ -55,21 +55,21 @@ export const CategorySection = ({ onSelectCategory, selectedCategory }) => {
                 type="button"
                 key={cat.id}
                 onClick={() => onSelectCategory(cat.id)}
-                className="cat-card-reveal group flex flex-col items-center text-center focus-visible:outline-none w-full max-w-[180px] p-3 rounded-2xl transition-all duration-300 ease-out hover:-translate-y-1 hover:bg-brand-card hover:shadow-card-hover active:scale-[0.98] cursor-pointer"
+                className="cat-card-reveal group flex flex-col items-center text-center focus-visible:outline-none w-full max-w-[180px] p-3 rounded-2xl transition-colors duration-200 hover:bg-brand-card/70 active:scale-[0.98] cursor-pointer"
               >
                 {/* Circular image with gold frame */}
                 <div
-                  className={`relative w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1.5 transition-all duration-300 ${
+                  className={`relative w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1.5 transition-all duration-200 ${
                     isSelected
-                      ? 'ring-2 ring-brand-primary shadow-card-hover bg-brand-card'
-                      : 'ring-1 ring-brand-gold/60 group-hover:ring-brand-primary group-hover:shadow-card'
+                      ? 'border-2 border-brand-primary shadow-card bg-brand-card'
+                      : 'border border-brand-gold/60 group-hover:border-brand-primary/70'
                   }`}
                 >
                   <div className="w-full h-full rounded-full overflow-hidden bg-brand-surface relative">
                     <img
                       src={cat.image}
                       alt={cat.name}
-                      className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                      className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.015]"
                     />
                     <div className="absolute inset-0 bg-brand-secondary/5 group-hover:bg-transparent transition-colors duration-300" />
                   </div>

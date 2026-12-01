@@ -21,6 +21,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useOrders } from '../../context/OrderContext';
 import { OrderInvoiceModal } from '../orders/OrderInvoiceModal';
+import { UserAvatar } from '../common/UserAvatar';
 import confetti from 'canvas-confetti';
 
 export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAuth }) => {
@@ -478,12 +479,18 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
               
               {/* Step 1: Customer & Delivery Details */}
               <div className="bg-brand-surface p-4 rounded-xl border border-brand-border space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-brand-border/70">
-                  <span className="text-xs font-bold text-brand-secondary flex items-center gap-1.5 uppercase tracking-wide">
-                    <Store className="w-4 h-4 text-brand-primary" />
-                    Retailer Delivery Destination
-                  </span>
-                  <span className="text-[10px] bg-brand-primary/10 text-brand-primary font-bold px-2 py-0.5 rounded-full">
+                <div className="flex items-center justify-between pb-2 border-b border-brand-border/70 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {user ? (
+                      <UserAvatar user={user} size="xs" preferShopInitial />
+                    ) : (
+                      <Store className="w-4 h-4 text-brand-primary flex-shrink-0" />
+                    )}
+                    <span className="text-xs font-bold text-brand-secondary uppercase tracking-wide truncate">
+                      Retailer Delivery Destination
+                    </span>
+                  </div>
+                  <span className="text-[10px] bg-brand-primary/10 text-brand-primary font-bold px-2 py-0.5 rounded-full flex-shrink-0">
                     {user ? 'Verified Shop' : 'Quick Retailer Order'}
                   </span>
                 </div>
@@ -638,9 +645,9 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                   {/* UPI option (Primary Recommended) */}
                   <label 
                     onClick={() => setPaymentMethod('UPI')}
-                    className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-all ${
+                    className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-colors ${
                       paymentMethod === 'UPI'
-                        ? 'border-brand-primary bg-brand-primary/5 ring-2 ring-brand-primary/20'
+                        ? 'border-brand-primary bg-brand-primary/5'
                         : 'border-brand-border bg-brand-cream/40 hover:bg-brand-surface'
                     }`}
                   >
@@ -666,9 +673,9 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
                   {/* Cash on Delivery option */}
                   <label 
                     onClick={() => setPaymentMethod('Cash on Delivery')}
-                    className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-all ${
+                    className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-colors ${
                       paymentMethod === 'Cash on Delivery'
-                        ? 'border-brand-primary bg-brand-primary/5 ring-2 ring-brand-primary/20'
+                        ? 'border-brand-primary bg-brand-primary/5'
                         : 'border-brand-border bg-brand-cream/40 hover:bg-brand-surface'
                     }`}
                   >

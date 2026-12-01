@@ -31,8 +31,8 @@ export default {
         price: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
-        'card': '0 2px 10px -2px rgba(53, 27, 20, 0.06), 0 1px 3px rgba(53, 27, 20, 0.04)',
-        'card-hover': '0 14px 30px -10px rgba(53, 27, 20, 0.14), 0 4px 10px -4px rgba(53, 27, 20, 0.06)',
+        'card': '0 2px 8px -2px rgba(53, 27, 20, 0.05), 0 1px 2px rgba(53, 27, 20, 0.03)',
+        'card-hover': '0 6px 16px -6px rgba(53, 27, 20, 0.10), 0 2px 6px -2px rgba(53, 27, 20, 0.04)',
         'button': '0 2px 6px -1px rgba(100, 28, 25, 0.18)',
         'dropdown': '0 10px 25px -5px rgba(53, 27, 20, 0.10), 0 4px 10px -4px rgba(53, 27, 20, 0.05)',
         'header': '0 4px 16px -4px rgba(53, 27, 20, 0.08)',

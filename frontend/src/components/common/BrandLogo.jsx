@@ -57,7 +57,7 @@ export const BrandLogo = ({
       <img
         src={logoSrc}
         alt="SUPER MASHALA & DRY FRUITS"
-        className={`${defaultHeight} w-auto object-contain transition-transform duration-200 filter drop-shadow-[0_1px_3px_rgba(53,27,20,0.16)] ${onClick ? 'group-hover:scale-105' : ''}`}
+        className={`${defaultHeight} w-auto object-contain transition-opacity duration-200 filter drop-shadow-[0_1px_3px_rgba(53,27,20,0.16)] ${onClick ? 'group-hover:opacity-90' : ''}`}
         loading="eager"
         decoding="async"
       />

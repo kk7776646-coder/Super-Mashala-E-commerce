@@ -53,7 +53,7 @@ function BackToTopButton({ hidden, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="fixed bottom-6 right-6 z-30 p-3 rounded-full bg-brand-primary text-brand-cream border border-brand-gold/70 shadow-dropdown hover:bg-brand-primary-light hover:-translate-y-0.5 transition-all duration-200 active:scale-95 cursor-pointer"
+      className="fixed bottom-6 right-6 z-30 p-3 rounded-full bg-brand-primary text-brand-cream border border-brand-gold/70 shadow-dropdown hover:bg-brand-primary-light transition-colors duration-200 active:scale-95 cursor-pointer"
       aria-label="Back to top"
     >
       <ChevronUp className="w-5 h-5" />

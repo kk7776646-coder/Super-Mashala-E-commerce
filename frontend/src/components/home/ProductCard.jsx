@@ -59,7 +59,7 @@ export const ProductCard = ({ product, onQuickView, onBuyNow, onRequireAuth }) =
   const lineTotal = quantity * price;
 
   return (
-    <article className="group h-full bg-brand-card rounded-2xl border border-brand-border/80 shadow-card p-4 sm:p-5 flex flex-col justify-between hover:-translate-y-1 hover:shadow-card-hover hover:border-brand-gold/70 transition-all duration-300 ease-out relative">
+    <article className="group h-full bg-brand-card rounded-2xl border border-brand-border/80 shadow-card p-4 sm:p-5 flex flex-col justify-between hover:shadow-card-hover hover:border-brand-gold/50 transition-[border-color,box-shadow] duration-200 relative">
       {/* Top Category / Info Line */}
       <div className="flex items-center justify-between w-full mb-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-brand-gold-dark bg-brand-gold/12 px-2.5 py-0.5 rounded-md">
@@ -90,7 +90,7 @@ export const ProductCard = ({ product, onQuickView, onBuyNow, onRequireAuth }) =
           src={product.image}
           alt={product.name}
           loading="lazy"
-          className="w-full h-full object-contain rounded-lg transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+          className="w-full h-full object-contain rounded-lg transition-transform duration-200 ease-out group-hover:scale-[1.015]"
           onError={(e) => {
             e.target.onerror = null;
             e.target.src = '/assets/icons/spice-icon.svg';
@@ -240,7 +240,7 @@ export const ProductCard = ({ product, onQuickView, onBuyNow, onRequireAuth }) =
               className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 transition-all duration-200 ${
                 isOutOfStock
                   ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                  : 'bg-brand-primary text-white hover:bg-brand-primary-light shadow-button hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] cursor-pointer'
+                  : 'bg-brand-primary text-white hover:bg-brand-primary-light shadow-button active:scale-[0.98] cursor-pointer'
               }`}
             >
               <span>Buy Now</span>

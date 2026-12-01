@@ -16,6 +16,7 @@ import { useOrders } from '../../context/OrderContext';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { OrderInvoiceModal } from './OrderInvoiceModal';
+import { UserAvatar } from '../common/UserAvatar';
 
 export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
   const { orders } = useOrders();
@@ -70,18 +71,28 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
       <div className="relative bg-brand-card w-full max-w-3xl rounded-2xl shadow-modal border border-brand-border overflow-hidden z-10 my-8 animate-fadeIn">
         
         {/* Header */}
-        <div className="bg-brand-secondary text-brand-cream p-5 sm:p-6 relative flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-brand-gold text-xs font-bold uppercase tracking-wider mb-1">
-              <Clock className="w-4 h-4" />
-              <span>Store Ledger</span>
+        <div className="bg-brand-secondary text-brand-cream p-5 sm:p-6 relative flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {user && (
+              <UserAvatar
+                user={user}
+                size="md"
+                preferShopInitial
+                fallbackClassName="bg-brand-primary text-brand-cream border border-brand-gold/40"
+              />
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-brand-gold text-xs font-bold uppercase tracking-wider mb-1">
+                <Clock className="w-4 h-4" />
+                <span>Store Ledger</span>
+              </div>
+              <h3 className="font-sans text-2xl font-bold text-brand-cream">
+                My Wholesale Orders
+              </h3>
+              <p className="text-xs text-brand-cream/80 mt-0.5 truncate">
+                {user ? `Store: ${user.shopName || user.fullName}` : 'Order Tracking & Wholesale Invoices'}
+              </p>
             </div>
-            <h3 className="font-sans text-2xl font-bold text-brand-cream">
-              My Wholesale Orders
-            </h3>
-            <p className="text-xs text-brand-cream/80 mt-0.5">
-              {user ? `Store: ${user.shopName || user.fullName}` : 'Order Tracking & Wholesale Invoices'}
-            </p>
           </div>
 
           <button

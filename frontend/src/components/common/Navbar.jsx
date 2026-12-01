@@ -12,6 +12,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useOrders } from '../../context/OrderContext';
 import { BrandLogo } from './BrandLogo';
+import { UserAvatar } from './UserAvatar';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home', mobileLabel: 'Home' },
@@ -113,13 +114,13 @@ export const Navbar = ({
             {/* Search Input / Icon */}
             <div className="relative">
               {showSearchInput ? (
-                <div className="flex items-center bg-brand-card border border-brand-border focus-within:border-brand-primary/60 focus-within:ring-2 focus-within:ring-brand-gold/30 rounded-full px-3 py-1.5 shadow-card transition-all duration-200">
+                <div className="flex items-center bg-brand-card border border-brand-border focus-within:border-brand-primary rounded-full px-3 py-1.5 shadow-card transition-colors duration-200">
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
                     placeholder="Search turmeric, almonds..."
-                    className="w-32 sm:w-44 bg-transparent text-xs text-brand-text placeholder:text-brand-muted/70 outline-none"
+                    className="w-32 sm:w-44 bg-transparent border-0 text-xs text-brand-text placeholder:text-brand-muted/70 outline-none focus:outline-none focus-visible:outline-none"
                     autoFocus
                   />
                   <button
@@ -170,15 +171,9 @@ export const Navbar = ({
                 <button
                   type="button"
                   onClick={onOpenAuth}
-                  className="flex items-center gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-brand-card border border-brand-border hover:border-brand-primary/50 hover:shadow-card transition-all duration-200 text-left cursor-pointer active:scale-[0.98]"
+                  className="flex items-center gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-brand-card border border-brand-border hover:border-brand-primary/40 transition-colors duration-200 text-left cursor-pointer active:scale-[0.98]"
                 >
-                  <div className="w-7 h-7 rounded-full bg-brand-primary text-brand-cream flex items-center justify-center font-bold text-xs">
-                    {user.shopName
-                      ? user.shopName.charAt(0)
-                      : user.fullName
-                      ? user.fullName.charAt(0)
-                      : 'S'}
-                  </div>
+                  <UserAvatar user={user} size="sm" preferShopInitial />
                   <div className="hidden md:block text-left">
                     <p className="text-xs font-bold text-brand-text leading-tight truncate max-w-[120px]">
                       {user.shopName || user.fullName}
@@ -192,7 +187,7 @@ export const Navbar = ({
                 <button
                   type="button"
                   onClick={onOpenAuth}
-                  className="flex items-center gap-1.5 p-2 sm:px-3.5 sm:py-2 text-xs font-bold rounded-full border border-brand-primary text-brand-primary hover:bg-brand-primary hover:text-white transition-all duration-200 cursor-pointer active:scale-[0.98]"
+                  className="flex items-center gap-1.5 p-2 sm:px-3.5 sm:py-2 text-xs font-bold rounded-full border border-brand-primary text-brand-primary hover:bg-brand-primary hover:text-white transition-colors duration-200 cursor-pointer active:scale-[0.98]"
                   title="Shopkeeper Login"
                   aria-label="Shopkeeper Login"
                 >
@@ -206,10 +201,10 @@ export const Navbar = ({
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="relative flex items-center justify-center p-2.5 bg-brand-primary text-brand-cream rounded-full hover:bg-brand-primary-light shadow-button hover:-translate-y-0.5 active:translate-y-0 active:scale-95 transition-all duration-200 group cursor-pointer"
+              className="relative flex items-center justify-center p-2.5 bg-brand-primary text-brand-cream rounded-full hover:bg-brand-primary-light shadow-button active:scale-95 transition-colors duration-200 cursor-pointer"
               aria-label="Open Cart"
             >
-              <ShoppingBag className="w-5 h-5 group-hover:scale-105 transition-transform duration-200" />
+              <ShoppingBag className="w-5 h-5" />
               {totalItems > 0 && (
                 <span className="absolute -top-1 -right-1 bg-brand-gold text-brand-secondary font-black text-xs w-5 h-5 rounded-full flex items-center justify-center shadow-card tabular-nums">
                   {totalItems}
@@ -293,7 +288,11 @@ export const Navbar = ({
                 }}
                 className="flex items-center gap-2 py-2.5 px-3 bg-brand-cream rounded-lg text-xs font-bold text-brand-text border border-brand-border hover:border-brand-primary/40 transition-colors cursor-pointer"
               >
-                <Store className="w-4 h-4 text-brand-gold-dark" />
+                {user ? (
+                  <UserAvatar user={user} size="xs" preferShopInitial />
+                ) : (
+                  <Store className="w-4 h-4 text-brand-gold-dark" />
+                )}
                 <span>
                   {user
                     ? `Shop: ${user.shopName || user.fullName}`

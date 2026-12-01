@@ -77,16 +77,16 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
               <button
                 type="button"
                 onClick={onShopNow}
-                className="w-full sm:w-auto px-8 py-4 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-sm font-bold tracking-wider uppercase rounded-xl shadow-button hover:shadow-card-hover hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] border border-brand-gold/50 flex items-center justify-center gap-2 group transition-all duration-200 cursor-pointer"
+                className="w-full sm:w-auto px-8 py-4 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-sm font-bold tracking-wider uppercase rounded-xl shadow-button active:scale-[0.98] border border-brand-gold/50 flex items-center justify-center gap-2 group transition-colors duration-200 cursor-pointer"
               >
                 <span>Shop Best Sellers</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200 text-brand-gold" />
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 text-brand-gold" />
               </button>
 
               <button
                 type="button"
                 onClick={onExploreProducts}
-                className="w-full sm:w-auto px-8 py-4 bg-brand-card/10 hover:bg-brand-card/20 text-brand-cream text-sm font-semibold tracking-wide rounded-xl border border-brand-cream/30 hover:border-brand-gold hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 flex items-center justify-center cursor-pointer"
+                className="w-full sm:w-auto px-8 py-4 bg-brand-card/10 hover:bg-brand-card/15 text-brand-cream text-sm font-semibold tracking-wide rounded-xl border border-brand-cream/30 hover:border-brand-gold/70 active:scale-[0.98] transition-colors duration-200 flex items-center justify-center cursor-pointer"
               >
                 <span>Explore Full Catalog</span>
               </button>

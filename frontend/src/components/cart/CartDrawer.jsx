@@ -235,7 +235,7 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
                   setIsCartOpen(false);
                   onProceedToCheckout();
                 }}
-                className="w-full py-3.5 bg-brand-primary hover:bg-brand-primary-light hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl shadow-button border border-brand-gold/40 flex items-center justify-center gap-2 group transition-all duration-200 cursor-pointer"
+                className="w-full py-3.5 bg-brand-primary hover:bg-brand-primary-light active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl shadow-button border border-brand-gold/40 flex items-center justify-center gap-2 group transition-colors duration-200 cursor-pointer"
               >
                 <span>Proceed to Checkout</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform text-brand-gold" />

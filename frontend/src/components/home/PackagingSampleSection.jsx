@@ -37,7 +37,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
                 <img
                   src="/assets/products/packaging/sample.png"
                   alt="Super Mashala Actual Product Packaging Sample"
-                  className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                  className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
                 />
               </div>
 
@@ -127,7 +127,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
                 <button
                   type="button"
                   onClick={onShopNow}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-brand-primary text-brand-cream text-xs font-bold hover:bg-brand-primary-light hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 shadow-button flex-shrink-0 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-brand-primary text-brand-cream text-xs font-bold hover:bg-brand-primary-light active:scale-[0.98] transition-colors duration-200 shadow-button flex-shrink-0 cursor-pointer"
                 >
                   Browse Catalogue
                 </button>

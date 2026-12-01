@@ -18,6 +18,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { UserAvatar } from '../common/UserAvatar';
 
 export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login' }) => {
   const {
@@ -349,9 +350,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
               <div className="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center font-bold text-sm">
-                      {user.fullName?.charAt(0) || user.shopName?.charAt(0) || 'U'}
-                    </div>
+                    <UserAvatar user={user} size="md" fallbackClassName="bg-gray-900 text-white" />
                     <div>
                       <h4 className="text-sm font-bold text-gray-900">
                         {user.fullName}
@@ -626,7 +625,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 focus:ring-2 focus:ring-gray-900/10 transition-all"
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors"
                       required
                     />
                   </div>
@@ -657,7 +656,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Enter your password"
-                      className="w-full pl-9 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 focus:ring-2 focus:ring-gray-900/10 transition-all"
+                      className="w-full pl-9 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors"
                       required
                     />
                     <button

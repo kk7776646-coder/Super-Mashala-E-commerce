@@ -78,6 +78,40 @@ export const AuthProvider = ({ children }) => {
   const [isAdminPasswordRecovery, setIsAdminPasswordRecovery] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
 
+  // Extract verified HTTP/HTTPS profile photo URL across Supabase user metadata & identities
+  const extractSafeAvatarUrl = useCallback((sbUser) => {
+    if (!sbUser) return '';
+    const meta = sbUser.user_metadata || {};
+    const identityUrls = Array.isArray(sbUser.identities)
+      ? sbUser.identities.flatMap((idn) => [
+          idn?.identity_data?.avatar_url,
+          idn?.identity_data?.picture,
+          idn?.identity_data?.photoURL,
+        ])
+      : [];
+    const candidates = [
+      meta.avatar_url,
+      meta.picture,
+      meta.photoURL,
+      meta.profile_image,
+      ...identityUrls,
+    ];
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string') continue;
+      const trimmed = candidate.trim();
+      if (!trimmed) continue;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return trimmed;
+        }
+      } catch {
+        // Ignore invalid URL strings
+      }
+    }
+    return '';
+  }, []);
+
   // Map Supabase User to storefront customer profile
   const buildCustomerProfile = useCallback((sbUser) => {
     if (!sbUser) return null;
@@ -104,10 +138,10 @@ export const AuthProvider = ({ children }) => {
       role: 'customer',
       providers,
       hasPassword,
-      avatarUrl: meta.avatar_url || meta.picture || '',
+      avatarUrl: extractSafeAvatarUrl(sbUser),
       createdAt: sbUser.created_at || new Date().toISOString(),
     };
-  }, []);
+  }, [extractSafeAvatarUrl]);
 
   // Sync authenticated Supabase customer profile to backend database
   const syncProfileToBackend = useCallback(async (accessToken, profileData) => {
@@ -152,6 +186,7 @@ export const AuthProvider = ({ children }) => {
           phone: data.admin.phone || '9527898176',
           name: data.admin.name || 'Md Anwar (Business Owner)',
           role: 'admin',
+          avatarUrl: data.admin.avatarUrl || extractSafeAvatarUrl(currentSession.user),
           providers: data.admin.providers || [],
           hasPassword: Boolean(data.admin.hasPassword),
           sessionToken: data.sessionToken || currentSession.access_token,
@@ -177,7 +212,7 @@ export const AuthProvider = ({ children }) => {
       setAdminOAuthStatus('error');
       return false;
     }
-  }, []);
+  }, [extractSafeAvatarUrl]);
 
   // Sync Supabase Auth state on load & on changes
   useEffect(() => {
@@ -733,6 +768,7 @@ export const AuthProvider = ({ children }) => {
                   email: data.admin.email || prev.email,
                   phone: data.admin.phone || prev.phone,
                   name: data.admin.name || prev.name,
+                  avatarUrl: data.admin.avatarUrl || prev.avatarUrl || '',
                   providers: data.admin.providers || prev.providers,
                   hasPassword: Boolean(data.admin.hasPassword),
                 }

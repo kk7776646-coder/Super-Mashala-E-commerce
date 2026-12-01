@@ -197,7 +197,7 @@ export const QuickViewModal = ({ product, onClose, onBuyNow, onRequireAuth }) =>
                 type="button"
                 onClick={handleBuyNow}
                 disabled={isOutOfStock}
-                className="flex-1 py-3 bg-brand-primary hover:bg-brand-primary-light hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all duration-200 shadow-button flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="flex-1 py-3 bg-brand-primary hover:bg-brand-primary-light active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-colors duration-200 shadow-button flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>Buy Now (₹{(price * quantity).toFixed(2)})</span>
               </button>

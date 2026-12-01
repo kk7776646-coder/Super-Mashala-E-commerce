@@ -55,9 +55,9 @@ export const FeatureRibbon = () => {
             return (
               <div
                 key={idx}
-                className="bg-brand-card p-5 rounded-2xl border border-brand-border/80 shadow-card hover:-translate-y-0.5 hover:shadow-card-hover hover:border-brand-gold/70 transition-all duration-200 flex flex-col items-center text-center group"
+                className="bg-brand-card p-5 rounded-2xl border border-brand-border/80 shadow-card hover:border-brand-gold/50 transition-colors duration-200 flex flex-col items-center text-center group"
               >
-                <div className="w-12 h-12 rounded-xl bg-brand-cream border border-brand-gold/40 flex items-center justify-center text-brand-primary group-hover:bg-brand-primary group-hover:text-brand-cream transition-colors duration-200 mb-3.5">
+                <div className="w-12 h-12 rounded-xl bg-brand-cream border border-brand-gold/40 flex items-center justify-center text-brand-primary group-hover:bg-brand-primary/10 transition-colors duration-200 mb-3.5">
                   <Icon className="w-6 h-6 stroke-[1.8]" />
                 </div>
                 <h3 className="font-sans text-sm font-bold text-brand-secondary group-hover:text-brand-primary transition-colors duration-200 mb-1">

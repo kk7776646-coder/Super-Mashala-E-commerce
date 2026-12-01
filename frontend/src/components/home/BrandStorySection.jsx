@@ -109,7 +109,7 @@ export const BrandStorySection = ({ onShopNow }) => {
               <button
                 type="button"
                 onClick={onShopNow}
-                className="px-6 py-3 bg-brand-primary hover:bg-brand-primary-light hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all duration-200 shadow-button cursor-pointer"
+                className="px-6 py-3 bg-brand-primary hover:bg-brand-primary-light active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-colors duration-200 shadow-button cursor-pointer"
               >
                 Order For Your Store Today
               </button>
