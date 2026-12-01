@@ -28,7 +28,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 function SuperMashalaApp() {
   const { user, adminUser, authError, isPasswordRecovery } = useAuth();
-  const { isCartOpen } = useCart();
+  const { isCartOpen, cart } = useCart();
   const [activeSection, setActiveSection] = useState('home');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,21 +52,20 @@ function SuperMashalaApp() {
     }
   }, [isPasswordRecovery, authError, user]);
 
-  // Resume checkout automatically when customer authenticates
+  // Resume checkout automatically only when customer authenticates with real cart items
   useEffect(() => {
-    if (user) {
+    if (user && cart.length > 0) {
       const pendingCheckout = sessionStorage.getItem('pending_checkout');
       if (pendingCheckout === 'true') {
         sessionStorage.removeItem('pending_checkout');
         setIsCheckoutOpen(true);
       }
     }
-  }, [user]);
+  }, [user, cart.length]);
 
   const handleBuyNow = () => {
     setQuickViewProduct(null);
     if (!user) {
-      sessionStorage.setItem('pending_checkout', 'true');
       setIsAuthOpen(true);
     } else {
       setIsCheckoutOpen(true);
@@ -279,6 +278,7 @@ function SuperMashalaApp() {
           searchQuery={searchQuery}
           onQuickView={(p) => setQuickViewProduct(p)}
           onBuyNow={handleBuyNow}
+          onRequireAuth={() => setIsAuthOpen(true)}
         />
 
         <FeatureRibbon />
@@ -304,9 +304,9 @@ function SuperMashalaApp() {
       />
 
       <CartDrawer
+        onOpenAuth={() => setIsAuthOpen(true)}
         onProceedToCheckout={() => {
           if (!user) {
-            sessionStorage.setItem('pending_checkout', 'true');
             setIsAuthOpen(true);
           } else {
             setIsCheckoutOpen(true);
@@ -330,7 +330,9 @@ function SuperMashalaApp() {
           const pending = sessionStorage.getItem('pending_checkout');
           if (pending === 'true') {
             sessionStorage.removeItem('pending_checkout');
-            setIsCheckoutOpen(true);
+            if (cart.length > 0) {
+              setIsCheckoutOpen(true);
+            }
           }
         }}
       />
@@ -354,6 +356,7 @@ function SuperMashalaApp() {
         product={quickViewProduct}
         onClose={() => setQuickViewProduct(null)}
         onBuyNow={handleBuyNow}
+        onRequireAuth={() => setIsAuthOpen(true)}
       />
 
       {isAdminDashboardOpen && adminUser && (

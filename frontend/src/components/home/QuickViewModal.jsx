@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { X, ShoppingBag, Check, ShieldCheck, Sparkles } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 
-export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
-  const { addToCart } = useCart();
+export const QuickViewModal = ({ product, onClose, onBuyNow, onRequireAuth }) => {
+  const { addToCart, showToast } = useCart();
+  const { user } = useAuth();
   const [quantity, setQuantity] = useState(1);
   const [isAdded, setIsAdded] = useState(false);
 
@@ -16,7 +18,14 @@ export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
-    addToCart(product, quantity);
+    if (!user) {
+      showToast('Please log in first to add products to your cart.');
+      onClose();
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
+    const added = addToCart(product, quantity);
+    if (!added) return;
     setIsAdded(true);
     setTimeout(() => {
       setIsAdded(false);
@@ -26,7 +35,14 @@ export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
-    addToCart(product, quantity);
+    if (!user) {
+      showToast('Please log in first to buy products.');
+      onClose();
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
+    const added = addToCart(product, quantity);
+    if (!added) return;
     onClose();
     if (onBuyNow) {
       onBuyNow(product, quantity);

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { ShoppingBag, Plus, Minus, Check, Info, PackageCheck } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 
-export const ProductCard = ({ product, onQuickView, onBuyNow }) => {
-  const { addToCart } = useCart();
+export const ProductCard = ({ product, onQuickView, onBuyNow, onRequireAuth }) => {
+  const { addToCart, showToast } = useCart();
+  const { user } = useAuth();
 
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
@@ -27,8 +29,14 @@ export const ProductCard = ({ product, onQuickView, onBuyNow }) => {
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
+    if (!user) {
+      showToast('Please log in first to add products to your cart.');
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
+    const added = addToCart(product, quantity);
+    if (!added) return;
     setIsAdding(true);
-    addToCart(product, quantity);
     setTimeout(() => {
       setIsAdding(false);
     }, 700);
@@ -36,7 +44,13 @@ export const ProductCard = ({ product, onQuickView, onBuyNow }) => {
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
-    addToCart(product, quantity);
+    if (!user) {
+      showToast('Please log in first to buy products.');
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
+    const added = addToCart(product, quantity);
+    if (!added) return;
     if (onBuyNow) {
       onBuyNow(product, quantity);
     }

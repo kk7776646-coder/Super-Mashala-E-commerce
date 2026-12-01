@@ -13,6 +13,7 @@ export const BestSellersSection = ({
   searchQuery,
   onQuickView,
   onBuyNow,
+  onRequireAuth,
 }) => {
   const { products } = useOrders();
   const [activeTab, setActiveTab] = useState('all');
@@ -283,6 +284,7 @@ export const BestSellersSection = ({
                   product={product}
                   onQuickView={onQuickView}
                   onBuyNow={onBuyNow}
+                  onRequireAuth={onRequireAuth}
                 />
               </div>
             ))}

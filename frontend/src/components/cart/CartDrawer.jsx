@@ -1,8 +1,10 @@
 import React from 'react';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck, Truck } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 
-export const CartDrawer = ({ onProceedToCheckout }) => {
+export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
+  const { user } = useAuth();
   const { 
     cart, 
     isCartOpen, 
@@ -56,7 +58,31 @@ export const CartDrawer = ({ onProceedToCheckout }) => {
 
           {/* Cart Items List */}
           <div data-lenis-prevent className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
-            {cart.length === 0 ? (
+            {!user ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
+                <div className="w-16 h-16 rounded-full bg-brand-surface flex items-center justify-center text-brand-gold-dark">
+                  <ShoppingBag className="w-8 h-8 stroke-[1.5]" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-serif text-base font-bold text-brand-secondary">
+                    Sign in to use your cart
+                  </h4>
+                  <p className="text-xs text-brand-muted max-w-xs">
+                    Please log in to your retail account before adding products to your cart or placing an order.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    if (onOpenAuth) onOpenAuth();
+                  }}
+                  className="px-5 py-2.5 bg-brand-primary text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-brand-primary-light transition-all shadow-button cursor-pointer active:scale-[0.98]"
+                >
+                  Sign In to Shop
+                </button>
+              </div>
+            ) : cart.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-brand-surface flex items-center justify-center text-brand-gold">
                   <ShoppingBag className="w-8 h-8 stroke-[1.5]" />
