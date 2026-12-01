@@ -340,15 +340,6 @@ export const AdminDashboard = ({ onClose }) => {
             <LogOut className="w-4 h-4" />
             <span>Admin Logout</span>
           </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-gray-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Close Dashboard</span>
-          </button>
         </div>
       </aside>
 
