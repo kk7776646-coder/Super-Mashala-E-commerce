@@ -4,7 +4,53 @@ import { API_BASE } from '../config/api';
 
 const AuthContext = createContext(null);
 
+function parseInitialUrlAuthState() {
+  if (typeof window === 'undefined') {
+    return { errorMsg: null, invalidReset: false, isAdminAuthHash: false, isAdminRecoveryHash: false };
+  }
+  const searchParams = new URLSearchParams(window.location.search);
+  const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+  const hashParams = new URLSearchParams(rawHash);
+
+  const isAdminAuthHash = rawHash.startsWith('admin-auth');
+  const isAdminRecoveryHash = rawHash.startsWith('admin-recovery');
+
+  const oauthErr = searchParams.get('error') || hashParams.get('error');
+  const errCode = searchParams.get('error_code') || hashParams.get('error_code') || '';
+  const oauthDesc = searchParams.get('error_description') || hashParams.get('error_description');
+
+  if (!oauthErr && !errCode) {
+    return { errorMsg: null, invalidReset: false, isAdminAuthHash, isAdminRecoveryHash };
+  }
+
+  const cleanDesc = oauthDesc ? decodeURIComponent(oauthDesc.replace(/\+/g, ' ')) : '';
+  const looksLikeExpiredReset =
+    errCode === 'otp_expired' ||
+    /expired|invalid.*link|token.*invalid|recovery/i.test(cleanDesc) ||
+    rawHash.includes('recovery');
+
+  if (looksLikeExpiredReset) {
+    return {
+      errorMsg: 'This password reset link is invalid or has expired. Please request a new reset link.',
+      invalidReset: true,
+      isAdminAuthHash,
+      isAdminRecoveryHash,
+    };
+  }
+
+  return {
+    errorMsg:
+      oauthErr === 'access_denied'
+        ? 'Google sign-in was cancelled. Please try again or log in with email.'
+        : cleanDesc || `Authentication failed (${oauthErr}). Please try again.`,
+    invalidReset: false,
+    isAdminAuthHash,
+    isAdminRecoveryHash,
+  };
+}
+
 export const AuthProvider = ({ children }) => {
+  const [initialUrlState] = useState(() => parseInitialUrlAuthState());
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(() => {
     try {
@@ -24,46 +70,46 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
-  const [authError, setAuthError] = useState(() => {
-    if (typeof window === 'undefined') return null;
-    const searchParams = new URLSearchParams(window.location.search);
-    const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
-    const hashParams = new URLSearchParams(hashStr);
-    const oauthErr = searchParams.get('error') || hashParams.get('error');
-    const oauthDesc = searchParams.get('error_description') || hashParams.get('error_description');
-    if (!oauthErr) return null;
-    const cleanDesc = oauthDesc ? decodeURIComponent(oauthDesc.replace(/\+/g, ' ')) : '';
-    return oauthErr === 'access_denied'
-      ? 'Google sign-in was cancelled. Please try again or log in with email.'
-      : cleanDesc || `Authentication failed (${oauthErr}). Please try again.`;
-  });
+  const [authError, setAuthError] = useState(initialUrlState.errorMsg);
+  const [isInvalidResetLink, setIsInvalidResetLink] = useState(initialUrlState.invalidReset);
   const [adminAuthError, setAdminAuthError] = useState(null);
+  const [adminOAuthStatus, setAdminOAuthStatus] = useState(null); // null | 'success' | 'error'
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [isAdminPasswordRecovery, setIsAdminPasswordRecovery] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Helper: map Supabase User + Session to customer profile
+  // Map Supabase User to storefront customer profile
   const buildCustomerProfile = useCallback((sbUser) => {
     if (!sbUser) return null;
     const meta = sbUser.user_metadata || {};
+    const appMeta = sbUser.app_metadata || {};
+    const identities = sbUser.identities || [];
+    const providers = Array.isArray(appMeta.providers) && appMeta.providers.length > 0
+      ? appMeta.providers
+      : identities.map((i) => i.provider).filter(Boolean);
+    const hasPassword = providers.includes('email');
+
     const fullName = meta.full_name || meta.name || sbUser.email?.split('@')[0] || 'Retail Partner';
     const shopName = meta.shop_name || `${fullName.split(' ')[0]} Kirana`;
 
     return {
       id: sbUser.id,
       email: sbUser.email || '',
-      fullName: fullName,
-      shopName: shopName,
+      fullName,
+      shopName,
       mobileNumber: meta.phone || meta.mobile_number || sbUser.phone || '',
       deliveryAddress: meta.delivery_address || 'Ulhasnagar-05, Thane, Mumbai, Pin Code 421005',
       city: meta.city || 'Thane, Mumbai',
       areaLocality: meta.area_locality || 'Ulhasnagar-05',
       role: 'customer',
+      providers,
+      hasPassword,
       avatarUrl: meta.avatar_url || meta.picture || '',
       createdAt: sbUser.created_at || new Date().toISOString(),
     };
   }, []);
 
-  // Helper: sync authenticated Supabase user profile to backend database
+  // Sync authenticated Supabase customer profile to backend database
   const syncProfileToBackend = useCallback(async (accessToken, profileData) => {
     if (!accessToken || !profileData) return;
     try {
@@ -88,9 +134,53 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // Verify a Supabase OAuth or recovery session against backend admin allowlist
+  const completeAdminTokenLogin = useCallback(async (currentSession, isRecoveryFlow = false) => {
+    if (!currentSession?.access_token) return false;
+    setAdminAuthError(null);
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken: currentSession.access_token }),
+      });
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setAdminUser({
+          id: data.admin.id,
+          email: data.admin.email,
+          phone: data.admin.phone || '9527898176',
+          name: data.admin.name || 'Md Anwar (Business Owner)',
+          role: 'admin',
+          providers: data.admin.providers || [],
+          hasPassword: Boolean(data.admin.hasPassword),
+          sessionToken: data.sessionToken || currentSession.access_token,
+          refreshToken: currentSession.refresh_token || '',
+          expiresAt: currentSession.expires_at || null,
+          authenticatedAt: new Date().toISOString(),
+        });
+        if (isRecoveryFlow) {
+          setIsAdminPasswordRecovery(true);
+        } else {
+          setAdminOAuthStatus('success');
+        }
+        return true;
+      }
+
+      const errMsg = data.detail || 'Access Denied: Account is not an authorized administrator.';
+      setAdminAuthError(errMsg);
+      setAdminOAuthStatus('error');
+      await supabase.auth.signOut({ scope: 'local' });
+      return false;
+    } catch {
+      setAdminAuthError('Unable to verify administrator privileges. Please try again.');
+      setAdminOAuthStatus('error');
+      return false;
+    }
+  }, []);
+
   // Sync Supabase Auth state on load & on changes
   useEffect(() => {
-    // 0. Clean OAuth error query/hash params from URL if present
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
       const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
@@ -100,30 +190,60 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 1. Get initial session
     supabase.auth.getSession().then(({ data: { session: initSession }, error }) => {
       if (error) {
         console.warn('Supabase initial session error:', error.message);
       }
+      const pendingAdminOAuth =
+        typeof window !== 'undefined' &&
+        (sessionStorage.getItem('sm_pending_admin_oauth') === 'true' || initialUrlState.isAdminAuthHash);
+
       if (initSession?.user) {
-        setSession(initSession);
-        const profile = buildCustomerProfile(initSession.user);
-        setUser(profile);
-        syncProfileToBackend(initSession.access_token, profile);
+        if (pendingAdminOAuth) {
+          sessionStorage.removeItem('sm_pending_admin_oauth');
+          if (typeof window !== 'undefined' && window.location.hash.includes('admin-auth')) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          completeAdminTokenLogin(initSession, false);
+        } else if (initialUrlState.isAdminRecoveryHash) {
+          completeAdminTokenLogin(initSession, true);
+        } else {
+          setSession(initSession);
+          const profile = buildCustomerProfile(initSession.user);
+          setUser(profile);
+          syncProfileToBackend(initSession.access_token, profile);
+        }
       }
       setAuthLoading(false);
-    }).catch(err => {
+    }).catch((err) => {
       console.warn('Session error:', err);
       setAuthLoading(false);
     });
 
-    // 2. Listen to real-time auth state events (OAuth redirect, login, signout, token refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, currentSession) => {
+      const pendingAdminOAuth =
+        typeof window !== 'undefined' &&
+        (sessionStorage.getItem('sm_pending_admin_oauth') === 'true' || window.location.hash.includes('admin-auth'));
+      const isAdminRecoveryUrl =
+        typeof window !== 'undefined' && window.location.hash.includes('admin-recovery');
+
       if (event === 'PASSWORD_RECOVERY') {
+        if (isAdminRecoveryUrl && currentSession) {
+          completeAdminTokenLogin(currentSession, true);
+          return;
+        }
         setIsPasswordRecovery(true);
       }
 
       if (currentSession?.user) {
+        if (pendingAdminOAuth) {
+          sessionStorage.removeItem('sm_pending_admin_oauth');
+          if (typeof window !== 'undefined' && window.location.hash.includes('admin-auth')) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          completeAdminTokenLogin(currentSession, false);
+          return;
+        }
         setSession(currentSession);
         const profile = buildCustomerProfile(currentSession.user);
         setUser(profile);
@@ -140,9 +260,15 @@ export const AuthProvider = ({ children }) => {
     return () => {
       subscription.unsubscribe();
     };
-  }, [buildCustomerProfile, syncProfileToBackend]);
+  }, [
+    buildCustomerProfile,
+    completeAdminTokenLogin,
+    initialUrlState.isAdminAuthHash,
+    initialUrlState.isAdminRecoveryHash,
+    syncProfileToBackend,
+  ]);
 
-  // Persist user in localStorage for fast UI rendering
+  // Persist customer user cache in localStorage
   useEffect(() => {
     if (user) {
       localStorage.setItem('sm_customer_user', JSON.stringify(user));
@@ -151,7 +277,7 @@ export const AuthProvider = ({ children }) => {
     }
   }, [user]);
 
-  // Persist admin user
+  // Persist admin session cache in localStorage
   useEffect(() => {
     if (adminUser) {
       localStorage.setItem('sm_admin_user', JSON.stringify(adminUser));
@@ -160,9 +286,43 @@ export const AuthProvider = ({ children }) => {
     }
   }, [adminUser]);
 
+  // Proactively refresh admin Supabase access token before expiry
+  useEffect(() => {
+    if (!adminUser?.refreshToken || !adminUser?.expiresAt) return undefined;
+    const msUntilRefresh = Math.max(0, adminUser.expiresAt * 1000 - Date.now() - 120000);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: adminUser.refreshToken }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.accessToken) {
+            setAdminUser((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    sessionToken: data.accessToken,
+                    refreshToken: data.refreshToken || prev.refreshToken,
+                    expiresAt: data.expiresAt || prev.expiresAt,
+                  }
+                : prev
+            );
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+    }, msUntilRefresh);
+    return () => clearTimeout(timer);
+  }, [adminUser?.refreshToken, adminUser?.expiresAt]);
+
   // 1. Customer Email & Password Login
   const login = async (email, password) => {
     setAuthError(null);
+    setIsInvalidResetLink(false);
     const cleanEmail = (email || '').trim();
     const cleanPass = (password || '').trim();
 
@@ -200,11 +360,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 2. Customer Real Google OAuth Sign-In
+  // 2. Customer Google OAuth Sign-In
   const loginWithGoogle = async () => {
     setAuthError(null);
+    setIsInvalidResetLink(false);
+    sessionStorage.removeItem('sm_pending_admin_oauth');
     try {
-      // Determine origin and redirect URL for OAuth callback
       const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -313,6 +474,7 @@ export const AuthProvider = ({ children }) => {
         return { success: false, error: error.message };
       }
 
+      setIsInvalidResetLink(false);
       return {
         success: true,
         message: 'Password reset link sent to your email. Please check your inbox.',
@@ -325,7 +487,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 5. Update Password (after recovery link clicked)
+  // 5. Complete Password Reset (after Supabase email recovery link clicked)
   const updatePassword = async (newPassword) => {
     setAuthError(null);
     if (!newPassword || newPassword.length < 6) {
@@ -334,7 +496,16 @@ export const AuthProvider = ({ children }) => {
     }
 
     try {
-      const { error } = await supabase.auth.updateUser({
+      const { data: { session: activeSession } } = await supabase.auth.getSession();
+      if (!activeSession?.access_token) {
+        const expiredMsg = 'Your password reset link is invalid or has expired. Please request a new reset link.';
+        setAuthError(expiredMsg);
+        setIsInvalidResetLink(true);
+        setIsPasswordRecovery(false);
+        return { success: false, expired: true, error: expiredMsg };
+      }
+
+      const { data, error } = await supabase.auth.updateUser({
         password: newPassword,
       });
 
@@ -343,7 +514,15 @@ export const AuthProvider = ({ children }) => {
         return { success: false, error: error.message };
       }
 
+      if (data?.user) {
+        const refreshed = buildCustomerProfile(data.user);
+        setUser(refreshed);
+      }
+      if (typeof window !== 'undefined' && window.location.hash.includes('recovery')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
       setIsPasswordRecovery(false);
+      setIsInvalidResetLink(false);
       return { success: true, message: 'Password updated successfully!' };
     } catch (err) {
       const msg = err.message || 'Failed to update password.';
@@ -352,23 +531,78 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 6. Customer Logout
+  // 6. Authenticated Customer Change Password (My Account / Security)
+  const changeCustomerPassword = async (currentPassword, newPassword) => {
+    const cleanCurr = (currentPassword || '').trim();
+    const cleanNew = (newPassword || '').trim();
+
+    if (!cleanNew || cleanNew.length < 6) {
+      return { success: false, error: 'New password must be at least 6 characters long.' };
+    }
+
+    try {
+      const { data: { session: activeSession } } = await supabase.auth.getSession();
+      const token = activeSession?.access_token || session?.access_token;
+      if (!token) {
+        return { success: false, error: 'Please sign in again to update your password.' };
+      }
+
+      const res = await fetch(`${API_BASE}/api/auth/change-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          currentPassword: cleanCurr,
+          newPassword: cleanNew,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.detail || 'Failed to update password.' };
+      }
+
+      if (data.accessToken && data.refreshToken) {
+        const { data: sessData } = await supabase.auth.setSession({
+          access_token: data.accessToken,
+          refresh_token: data.refreshToken,
+        });
+        if (sessData?.session) {
+          setSession(sessData.session);
+          setUser(buildCustomerProfile(sessData.session.user));
+        }
+      } else {
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData?.user) {
+          setUser(buildCustomerProfile(userData.user));
+        }
+      }
+
+      return { success: true, message: data.message || 'Password updated successfully.' };
+    } catch {
+      return { success: false, error: 'Unable to reach server. Please try again.' };
+    }
+  };
+
+  // 7. Customer Logout
   const logoutCustomer = async () => {
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
     } catch (err) {
       console.warn('Sign out warning:', err);
     }
     setUser(null);
     setSession(null);
+    setIsPasswordRecovery(false);
     localStorage.removeItem('sm_customer_user');
     sessionStorage.removeItem('pending_checkout');
   };
 
-  // 7. Update Profile
+  // 8. Update Customer Profile Metadata
   const updateProfile = async (updatedData) => {
     let mergedProfile = null;
-    setUser(prev => {
+    setUser((prev) => {
       if (!prev) return null;
       mergedProfile = { ...prev, ...updatedData, role: 'customer' };
       return mergedProfile;
@@ -383,7 +617,7 @@ export const AuthProvider = ({ children }) => {
           delivery_address: updatedData.deliveryAddress,
           city: updatedData.city,
           area_locality: updatedData.areaLocality,
-        }
+        },
       });
       if (data?.user) {
         const refreshed = buildCustomerProfile(data.user);
@@ -398,41 +632,52 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 8. Secure Admin Login & Master Password
-  const loginAdminWithGoogle = async (credential, identifier, password) => {
+  // 9. Admin Login with Email or Phone + Supabase Password
+  const loginAdminWithCredentials = async (identifier, password) => {
     setAdminAuthError(null);
+    setAdminOAuthStatus(null);
     const cleanId = (identifier || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
 
+    if (!cleanId || !cleanPass) {
+      const msg = 'Please enter your administrator identifier and password.';
+      setAdminAuthError(msg);
+      return { success: false, error: msg };
+    }
+
     try {
-      const response = await fetch(`${API_BASE}/api/admin/auth/google`, {
+      const response = await fetch(`${API_BASE}/api/admin/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          credential,
           identifier: cleanId,
           email: cleanId,
           phone: cleanId,
-          password: cleanPass
-        })
+          password: cleanPass,
+        }),
       });
 
       const data = await response.json();
       if (response.ok && data.success) {
         setAdminUser({
+          id: data.admin.id,
           email: data.admin.email,
           phone: data.admin.phone || '9527898176',
           name: data.admin.name || 'Md Anwar (Business Owner)',
           role: 'admin',
-          sessionToken: data.sessionToken,
+          providers: data.admin.providers || ['email'],
+          hasPassword: data.admin.hasPassword !== false,
+          sessionToken: data.sessionToken || data.accessToken,
+          refreshToken: data.refreshToken || '',
+          expiresAt: data.expiresAt || null,
           authenticatedAt: new Date().toISOString(),
         });
         return { success: true };
-      } else {
-        const errorMsg = data.detail || `Access Denied: Invalid credentials or unauthorized administrator.`;
-        setAdminAuthError(errorMsg);
-        return { success: false, error: errorMsg };
       }
+
+      const errorMsg = data.detail || 'Access Denied: Invalid credentials or unauthorized administrator.';
+      setAdminAuthError(errorMsg);
+      return { success: false, error: errorMsg };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Admin sign-in service is unavailable.';
       setAdminAuthError(errorMessage);
@@ -440,61 +685,134 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 9. Reset Admin Password
-  const resetAdminPasswordWithOtp = async (phone, otp, newPassword) => {
+  // 10. Admin Google OAuth Sign-In (verified against backend allowlist)
+  const loginAdminWithGoogleOAuth = async () => {
     setAdminAuthError(null);
-    const cleanPhone = (phone || '').trim();
-    const cleanOtp = (otp || '').trim();
-    const cleanNewPass = (newPassword || '').trim();
-
-    if (cleanPhone !== '9527898176') {
-      const err = 'Phone number is not registered as an authorized administrator.';
-      setAdminAuthError(err);
-      return { success: false, error: err };
-    }
-
-    if (!cleanNewPass || cleanNewPass.length < 4) {
-      const err = 'New master password must be at least 4 characters long.';
-      setAdminAuthError(err);
-      return { success: false, error: err };
-    }
-
+    setAdminOAuthStatus(null);
     try {
-      const response = await fetch(`${API_BASE}/api/admin/auth/reset-password`, {
+      sessionStorage.setItem('sm_pending_admin_oauth', 'true');
+      const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${redirectOrigin}/#admin-auth`,
+          queryParams: {
+            prompt: 'select_account',
+          },
+        },
+      });
+      if (error) {
+        sessionStorage.removeItem('sm_pending_admin_oauth');
+        setAdminAuthError(error.message);
+        return { success: false, error: error.message };
+      }
+      return { success: true };
+    } catch (err) {
+      sessionStorage.removeItem('sm_pending_admin_oauth');
+      const msg = err.message || 'Google sign-in failed.';
+      setAdminAuthError(msg);
+      return { success: false, error: msg };
+    }
+  };
+
+  // 11. Fetch live Admin session capabilities (e.g. hasPassword)
+  const fetchAdminSessionInfo = useCallback(async () => {
+    if (!adminUser?.sessionToken) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/auth/session`, {
+        headers: { 'X-Admin-Token': adminUser.sessionToken },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.admin) {
+          setAdminUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  id: data.admin.id || prev.id,
+                  email: data.admin.email || prev.email,
+                  phone: data.admin.phone || prev.phone,
+                  name: data.admin.name || prev.name,
+                  providers: data.admin.providers || prev.providers,
+                  hasPassword: Boolean(data.admin.hasPassword),
+                }
+              : prev
+          );
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }, [adminUser?.sessionToken]);
+
+  // 12. Admin Password Recovery via Supabase Email Link
+  const requestAdminPasswordReset = async (identifier) => {
+    setAdminAuthError(null);
+    const cleanId = (identifier || '').trim().toLowerCase();
+    if (!cleanId) {
+      return { success: false, error: 'Please enter your administrator email or phone number.' };
+    }
+    try {
+      const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+      const res = await fetch(`${API_BASE}/api/admin/auth/recover`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: cleanPhone,
-          otp: cleanOtp,
-          newPassword: cleanNewPass
-        })
+          identifier: cleanId,
+          redirectTo: `${redirectOrigin}/#admin-recovery`,
+        }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        throw new Error(data.detail || 'Reset failed on server.');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.detail || 'Could not send password reset email.' };
       }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Admin password reset service is unavailable.';
-      setAdminAuthError(errorMessage);
-      return { success: false, error: errorMessage };
+      return { success: true, message: data.message };
+    } catch {
+      return { success: false, error: 'Password recovery service is unavailable.' };
     }
-
-    return { success: true, message: 'Admin master password reset successfully! You can now log in.' };
   };
 
-  const logoutAdmin = () => {
-    setAdminUser(null);
-    setAdminAuthError(null);
-  };
-
-  // 10. Change Admin Password (when logged in)
-  const changeAdminPassword = async (currentPassword, newPassword) => {
-    const cleanCurr = (currentPassword || '').trim();
+  // 13. Complete Admin Recovery Link Password Update
+  const updateRecoveredAdminPassword = async (newPassword) => {
     const cleanNew = (newPassword || '').trim();
-    if (!cleanCurr) return { success: false, error: 'Please enter your current password.' };
     if (!cleanNew || cleanNew.length < 6) {
       return { success: false, error: 'New password must be at least 6 characters long.' };
     }
+    try {
+      const { error } = await supabase.auth.updateUser({ password: cleanNew });
+      if (error) {
+        return { success: false, error: error.message };
+      }
+      if (typeof window !== 'undefined' && window.location.hash.includes('admin-recovery')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      setIsAdminPasswordRecovery(false);
+      setAdminUser((prev) => (prev ? { ...prev, hasPassword: true } : prev));
+      return { success: true, message: 'Admin password updated successfully.' };
+    } catch {
+      return { success: false, error: 'Failed to update admin password.' };
+    }
+  };
+
+  const logoutAdmin = async () => {
+    setAdminUser(null);
+    setAdminAuthError(null);
+    setAdminOAuthStatus(null);
+    setIsAdminPasswordRecovery(false);
+    sessionStorage.removeItem('sm_pending_admin_oauth');
+  };
+
+  // 14. Authenticated Admin Change Password (Admin Dashboard Security)
+  const changeAdminPassword = async (currentPassword, newPassword) => {
+    const cleanCurr = (currentPassword || '').trim();
+    const cleanNew = (newPassword || '').trim();
+    if (adminUser?.hasPassword !== false && !cleanCurr) {
+      return { success: false, error: 'Please enter your current password.' };
+    }
+    if (!cleanNew || cleanNew.length < 6) {
+      return { success: false, error: 'New password must be at least 6 characters long.' };
+    }
+
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
@@ -507,6 +825,18 @@ export const AuthProvider = ({ children }) => {
       if (!res.ok || !data.success) {
         return { success: false, error: data.detail || 'Failed to update admin password.' };
       }
+
+      setAdminUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              hasPassword: true,
+              sessionToken: data.accessToken || prev.sessionToken,
+              refreshToken: data.refreshToken || prev.refreshToken,
+              expiresAt: data.expiresAt || prev.expiresAt,
+            }
+          : prev
+      );
       return { success: true, message: data.message || 'Admin password updated successfully.' };
     } catch {
       return { success: false, error: 'Unable to reach server. Please try again.' };
@@ -523,18 +853,28 @@ export const AuthProvider = ({ children }) => {
       isAdmin: !!adminUser,
       authError,
       setAuthError,
+      isInvalidResetLink,
+      setIsInvalidResetLink,
       adminAuthError,
+      adminOAuthStatus,
+      setAdminOAuthStatus,
       isPasswordRecovery,
+      isAdminPasswordRecovery,
       login,
       loginWithGoogle,
-      loginAdminWithGoogle,
+      loginAdminWithCredentials,
+      loginAdminWithGoogleOAuth,
+      loginAdminWithGoogle: (_cred, id, pass) => loginAdminWithCredentials(id, pass),
       register,
       resetPassword,
       updatePassword,
+      changeCustomerPassword,
       logoutCustomer,
       logoutAdmin,
-      resetAdminPasswordWithOtp,
+      requestAdminPasswordReset,
+      updateRecoveredAdminPassword,
       changeAdminPassword,
+      fetchAdminSessionInfo,
       updateProfile,
     }}>
       {children}

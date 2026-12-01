@@ -89,9 +89,9 @@ super-mashala/
 
 ---
 
-## 5. Accounts and secrets
+## 5. Accounts and Authentication
 
-No demo passwords or default admin credentials are bundled. Create a shopkeeper account through registration. Set `ADMIN_INITIAL_PASSWORD` and, if password reset is configured, `ADMIN_RESET_OTP` in the backend environment. Keep these values out of source control.
+No hardcoded passwords or static credential environment variables are used. Shopkeeper and administrator passwords are managed dynamically through Supabase Auth, while admin authorization is verified server-side against `admin_allowlist`. Keep all Supabase service credentials out of source control.
 
 ---
 

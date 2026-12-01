@@ -211,12 +211,23 @@ CREATE POLICY "Public read products" ON products FOR SELECT USING (true);
 CREATE POLICY "Public read product_variants" ON product_variants FOR SELECT USING (true);
 CREATE POLICY "Public read categories" ON categories FOR SELECT USING (true);
 
--- Customers can only read and manage their own profile and orders
+-- Customers can only read and manage their own profile, addresses, orders, and payments
 CREATE POLICY "Customer view own profile" ON profiles FOR SELECT USING (auth.uid() = id);
-CREATE POLICY "Customer update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
+CREATE POLICY "Customer update own profile" ON profiles FOR UPDATE
+    USING (auth.uid() = id)
+    WITH CHECK (auth.uid() = id AND role = (SELECT role FROM profiles WHERE id = auth.uid()));
+CREATE POLICY "Customer manage own addresses" ON addresses FOR ALL
+    USING (auth.uid() = profile_id)
+    WITH CHECK (auth.uid() = profile_id);
 CREATE POLICY "Customer view own orders" ON orders FOR SELECT USING (auth.uid() = customer_id);
 CREATE POLICY "Customer insert own orders" ON orders FOR INSERT WITH CHECK (auth.uid() = customer_id);
+CREATE POLICY "Customer view own order_items" ON order_items FOR SELECT
+    USING (EXISTS (SELECT 1 FROM orders WHERE orders.id = order_items.order_id AND orders.customer_id = auth.uid()));
+CREATE POLICY "Customer view own payments" ON payments FOR SELECT
+    USING (EXISTS (SELECT 1 FROM orders WHERE orders.id = payments.order_id AND orders.customer_id = auth.uid()));
+CREATE POLICY "Customer view own invoices" ON invoices FOR SELECT
+    USING (EXISTS (SELECT 1 FROM orders WHERE orders.id = invoices.order_id AND orders.customer_id = auth.uid()));
 
 -- Admins: Only users whose email is in admin_allowlist have admin access
-CREATE POLICY "Admin check allowlist" ON admin_allowlist FOR SELECT 
-    USING (EXISTS (SELECT 1 FROM admin_allowlist WHERE email = auth.jwt()->>'email'));
+CREATE POLICY "Admin check allowlist" ON admin_allowlist FOR SELECT
+    USING (EXISTS (SELECT 1 FROM admin_allowlist WHERE LOWER(email) = LOWER(auth.jwt()->>'email')));

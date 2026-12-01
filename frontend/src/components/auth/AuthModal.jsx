@@ -15,6 +15,7 @@ import {
   EyeOff,
   Loader2,
   ShieldCheck,
+  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -26,14 +27,19 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     loginWithGoogle,
     resetPassword,
     updatePassword,
+    changeCustomerPassword,
     logoutCustomer,
     authError,
     setAuthError,
     isPasswordRecovery,
+    isInvalidResetLink,
+    setIsInvalidResetLink,
   } = useAuth();
 
   // Mode: 'login' | 'register' | 'forgot_password' | 'update_password'
   const [mode, setMode] = useState(initialMode);
+  // Logged-in account tab: 'profile' | 'security'
+  const [accountTab, setAccountTab] = useState('profile');
 
   // Login states
   const [loginEmail, setLoginEmail] = useState('');
@@ -61,6 +67,13 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
 
+  // Logged-in Customer Security (Change Password) states
+  const [currAccountPass, setCurrAccountPass] = useState('');
+  const [newAccountPass, setNewAccountPass] = useState('');
+  const [confirmAccountPass, setConfirmAccountPass] = useState('');
+  const [showAccountPass, setShowAccountPass] = useState(false);
+  const [securityFeedback, setSecurityFeedback] = useState({ type: '', text: '' });
+
   // Feedback states
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -70,16 +83,21 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   useEffect(() => {
     if (isPasswordRecovery) {
       setMode('update_password');
+    } else if (isInvalidResetLink) {
+      setMode('forgot_password');
     }
-  }, [isPasswordRecovery]);
+  }, [isPasswordRecovery, isInvalidResetLink]);
 
   useEffect(() => {
     if (isOpen) {
       setLocalError('');
       setSuccessMessage('');
-      if (setAuthError) setAuthError(null);
+      setSecurityFeedback({ type: '', text: '' });
+      if (!isInvalidResetLink && setAuthError) {
+        setAuthError(null);
+      }
     }
-  }, [isOpen, setAuthError]);
+  }, [isOpen, isInvalidResetLink, setAuthError]);
 
   if (!isOpen) return null;
 
@@ -210,11 +228,47 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
     if (res.success) {
       setSuccessMessage(res.message || 'Password updated successfully.');
+      setNewPassword('');
+      setConfirmNewPassword('');
       setTimeout(() => {
         setMode('login');
-      }, 1400);
+      }, 1200);
     } else {
       setLocalError(res.error || 'Failed to update password.');
+      if (res.expired) {
+        setMode('forgot_password');
+      }
+    }
+  };
+
+  const handleAccountPasswordChange = async (e) => {
+    e.preventDefault();
+    setSecurityFeedback({ type: '', text: '' });
+
+    if (user?.hasPassword !== false && !currAccountPass) {
+      setSecurityFeedback({ type: 'error', text: 'Please enter your current password.' });
+      return;
+    }
+    if (!newAccountPass || newAccountPass.length < 6) {
+      setSecurityFeedback({ type: 'error', text: 'New password must be at least 6 characters long.' });
+      return;
+    }
+    if (newAccountPass !== confirmAccountPass) {
+      setSecurityFeedback({ type: 'error', text: 'New passwords do not match.' });
+      return;
+    }
+
+    setIsSubmitting(true);
+    const res = await changeCustomerPassword(currAccountPass, newAccountPass);
+    setIsSubmitting(false);
+
+    if (res.success) {
+      setSecurityFeedback({ type: 'success', text: res.message || 'Password updated successfully.' });
+      setCurrAccountPass('');
+      setNewAccountPass('');
+      setConfirmAccountPass('');
+    } else {
+      setSecurityFeedback({ type: 'error', text: res.error || 'Failed to update password.' });
     }
   };
 
@@ -251,47 +305,197 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
           </button>
         </div>
 
-        {/* User is already logged in: Clean Account Summary */}
+        {/* User is already logged in: Clean Account & Security Tabs */}
         {user ? (
           <div className="p-6 bg-white space-y-5">
-            <div className="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
-              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center font-bold text-sm">
-                    {user.fullName?.charAt(0) || user.shopName?.charAt(0) || 'U'}
+            {successMessage && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs flex items-center gap-2 animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
+                <span>{successMessage}</span>
+              </div>
+            )}
+
+            <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountTab('profile');
+                  setSecurityFeedback({ type: '', text: '' });
+                }}
+                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  accountTab === 'profile'
+                    ? 'bg-white text-gray-900 shadow-xs'
+                    : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>My Account</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountTab('security')}
+                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  accountTab === 'security'
+                    ? 'bg-white text-gray-900 shadow-xs'
+                    : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Security</span>
+              </button>
+            </div>
+
+            {accountTab === 'profile' ? (
+              <div className="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center font-bold text-sm">
+                      {user.fullName?.charAt(0) || user.shopName?.charAt(0) || 'U'}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-gray-900">
+                        {user.fullName}
+                      </h4>
+                      <p className="text-xs text-gray-500">
+                        {user.shopName || 'Customer'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-semibold uppercase bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full border border-gray-200 flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                    Verified
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-gray-500 block text-[11px]">Email</span>
+                    <span className="font-medium text-gray-900 truncate block">{user.email || 'None'}</span>
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-gray-900">
-                      {user.fullName}
+                    <span className="text-gray-500 block text-[11px]">Mobile</span>
+                    <span className="font-medium text-gray-900 font-mono">{user.mobileNumber || 'Not provided'}</span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-gray-500 block text-[11px]">Address</span>
+                    <span className="font-medium text-gray-900">
+                      {user.deliveryAddress || 'Not provided'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleAccountPasswordChange} className="bg-white p-4 rounded-xl border border-gray-200 space-y-3.5">
+                <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+                  <div>
+                    <h4 className="text-xs font-bold text-gray-900">
+                      {user.hasPassword !== false ? 'Change Password' : 'Set Account Password'}
                     </h4>
-                    <p className="text-xs text-gray-500">
-                      {user.shopName || 'Customer'}
+                    <p className="text-[11px] text-gray-500">
+                      {user.hasPassword !== false
+                        ? 'Update the password for your store account.'
+                        : 'Add a password so you can sign in with email as well as Google.'}
                     </p>
                   </div>
                 </div>
-                <span className="text-[10px] font-semibold uppercase bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full border border-gray-200 flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                  Verified
-                </span>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                {securityFeedback.text && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                      securityFeedback.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                    }`}
+                  >
+                    {securityFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5 text-emerald-600" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
+                    )}
+                    <span>{securityFeedback.text}</span>
+                  </div>
+                )}
+
+                {user.hasPassword !== false && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                      Current Password *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
+                      <input
+                        type={showAccountPass ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={currAccountPass}
+                        onChange={(e) => setCurrAccountPass(e.target.value)}
+                        placeholder="Enter current password"
+                        className="w-full pl-9 pr-9 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAccountPass(!showAccountPass)}
+                        className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-700 cursor-pointer"
+                        aria-label={showAccountPass ? 'Hide password' : 'Show password'}
+                      >
+                        {showAccountPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div>
-                  <span className="text-gray-500 block text-[11px]">Email</span>
-                  <span className="font-medium text-gray-900 truncate block">{user.email || 'None'}</span>
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                    New Password (min 6 characters) *
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
+                    <input
+                      type={showAccountPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={newAccountPass}
+                      onChange={(e) => setNewAccountPass(e.target.value)}
+                      placeholder="Enter new password"
+                      className="w-full pl-9 pr-9 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                      required
+                    />
+                  </div>
                 </div>
+
                 <div>
-                  <span className="text-gray-500 block text-[11px]">Mobile</span>
-                  <span className="font-medium text-gray-900 font-mono">{user.mobileNumber || 'Not provided'}</span>
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                    Confirm New Password *
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
+                    <input
+                      type={showAccountPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={confirmAccountPass}
+                      onChange={(e) => setConfirmAccountPass(e.target.value)}
+                      placeholder="Re-enter new password"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
-                  <span className="text-gray-500 block text-[11px]">Address</span>
-                  <span className="font-medium text-gray-900">
-                    {user.deliveryAddress || 'Not provided'}
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-2.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {isSubmitting
+                      ? 'Updating...'
+                      : user.hasPassword !== false
+                        ? 'Update Password'
+                        : 'Save Account Password'}
                   </span>
-                </div>
-              </div>
-            </div>
+                </button>
+              </form>
+            )}
 
             <div className="flex items-center justify-between pt-1">
               <button
@@ -378,7 +582,13 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
             {mode === 'forgot_password' && (
               <button
                 type="button"
-                onClick={() => { setMode('login'); setLocalError(''); setSuccessMessage(''); }}
+                onClick={() => {
+                  setMode('login');
+                  setLocalError('');
+                  setSuccessMessage('');
+                  if (setAuthError) setAuthError(null);
+                  if (setIsInvalidResetLink) setIsInvalidResetLink(false);
+                }}
                 className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />

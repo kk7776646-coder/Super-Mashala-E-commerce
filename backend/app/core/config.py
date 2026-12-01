@@ -19,19 +19,9 @@ class Settings:
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24 * 7)))  # 7 days
     
     # Business Contacts
-    _RAW_ADMIN_IDENTIFIER: str = (os.getenv("OWNER_PHONE") or os.getenv("Email_or_Phone_Number") or "").strip()
-    OWNER_PHONE: str = (
-        _RAW_ADMIN_IDENTIFIER
-        if (_RAW_ADMIN_IDENTIFIER and "@" not in _RAW_ADMIN_IDENTIFIER)
-        else os.getenv("OWNER_PHONE", "9527898176").strip()
-    )
-    ADMIN_EMAIL_OVERRIDE: str = _RAW_ADMIN_IDENTIFIER.lower() if "@" in _RAW_ADMIN_IDENTIFIER else ""
+    OWNER_PHONE: str = os.getenv("OWNER_PHONE", "9527898176").strip()
     UPI_ID: str = os.getenv("UPI_ID", "9527898176@upi")
-    
-    # Admin Master Password & OTP
-    ADMIN_INITIAL_PASSWORD: str = (os.getenv("ADMIN_INITIAL_PASSWORD") or os.getenv("Password") or "").strip()
-    ADMIN_RESET_OTP: str = os.getenv("ADMIN_RESET_OTP", "").strip()
-    
+
     # Database Settings
     DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
     DATABASE_MODE: str = os.getenv("DATABASE_MODE", "auto").strip()
@@ -54,11 +44,7 @@ class Settings:
 
     @property
     def effective_service_role_key(self) -> str:
-        # Check SUPABASE_SERVICE_ROLE_KEY, then SECRET_KEY if it contains the service role key pattern
-        for k in [self.SUPABASE_SERVICE_ROLE_KEY, self.SECRET_KEY]:
-            if k and (k.startswith("sb_secret_") or len(k) > 40):
-                return k
-        return self.SUPABASE_SERVICE_ROLE_KEY or self.SECRET_KEY
+        return self.SUPABASE_SERVICE_ROLE_KEY
     
     # CORS Origins
     @property

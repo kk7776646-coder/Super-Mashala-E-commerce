@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -25,6 +25,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Trash2,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { useOrders } from '../../context/OrderContext';
 import { useAuth } from '../../context/AuthContext';
@@ -42,7 +46,7 @@ export const AdminDashboard = ({ onClose }) => {
     updateProduct, 
     addProduct 
   } = useOrders();
-  const { adminUser, logoutAdmin, changeAdminPassword } = useAuth();
+  const { adminUser, logoutAdmin, changeAdminPassword, fetchAdminSessionInfo } = useAuth();
 
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'customers', 'products', 'inventory', 'reports', 'security'
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
@@ -53,12 +57,23 @@ export const AdminDashboard = ({ onClose }) => {
   const [currAdminPass, setCurrAdminPass] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
   const [confirmAdminPass, setConfirmAdminPass] = useState('');
+  const [showAdminPasswords, setShowAdminPasswords] = useState(false);
   const [passChangeStatus, setPassChangeStatus] = useState({ type: '', text: '' });
   const [isChangingPass, setIsChangingPass] = useState(false);
+
+  useEffect(() => {
+    if (fetchAdminSessionInfo) {
+      fetchAdminSessionInfo();
+    }
+  }, [fetchAdminSessionInfo]);
 
   const handleAdminPasswordUpdate = async (e) => {
     e.preventDefault();
     setPassChangeStatus({ type: '', text: '' });
+    if (adminUser?.hasPassword !== false && !currAdminPass.trim()) {
+      setPassChangeStatus({ type: 'error', text: 'Please enter your current password.' });
+      return;
+    }
     if (newAdminPass.length < 6) {
       setPassChangeStatus({ type: 'error', text: 'New password must be at least 6 characters long.' });
       return;
@@ -1287,50 +1302,71 @@ export const AdminDashboard = ({ onClose }) => {
             <div className="max-w-lg space-y-5 animate-fadeIn">
               <div>
                 <h3 className="font-sans text-lg font-bold text-gray-900">
-                  Change Admin Password
+                  {adminUser?.hasPassword === false ? 'Set Admin Password' : 'Change Admin Password'}
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Update the administrator login password for phone <strong>9527898176</strong> and authorized emails.
+                  {adminUser?.hasPassword === false
+                    ? `Set a sign-in password for administrator account (${adminUser?.email || 'Super Mashala Admin'}).`
+                    : `Update the login password for administrator account (${adminUser?.email || 'Super Mashala Admin'}).`}
                 </p>
               </div>
 
               <form onSubmit={handleAdminPasswordUpdate} className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
                 {passChangeStatus.text && (
-                  <div className={`p-3 rounded-xl border text-xs font-medium ${
+                  <div className={`p-3 rounded-xl border text-xs font-medium flex items-start gap-2 ${
                     passChangeStatus.type === 'success'
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                       : 'bg-red-50 border-red-200 text-red-800'
                   }`}>
-                    {passChangeStatus.text}
+                    {passChangeStatus.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5 text-emerald-600" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
+                    )}
+                    <span>{passChangeStatus.text}</span>
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                    Current Password *
-                  </label>
-                  <input
-                    type="password"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={currAdminPass}
-                    onChange={(e) => setCurrAdminPass(e.target.value)}
-                    placeholder="Enter current password"
-                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
-                    required
-                  />
-                </div>
+                {adminUser?.hasPassword !== false && (
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                      Current Password *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showAdminPasswords ? 'text' : 'password'}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        autoComplete="current-password"
+                        value={currAdminPass}
+                        onChange={(e) => setCurrAdminPass(e.target.value)}
+                        placeholder="Enter current password"
+                        className="w-full px-3.5 py-2.5 pr-10 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminPasswords((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                        aria-label={showAdminPasswords ? 'Hide passwords' : 'Show passwords'}
+                      >
+                        {showAdminPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                     New Password (min 6 characters) *
                   </label>
                   <input
-                    type="password"
+                    type={showAdminPasswords ? 'text' : 'password'}
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
+                    autoComplete="new-password"
                     value={newAdminPass}
                     onChange={(e) => setNewAdminPass(e.target.value)}
                     placeholder="Enter new password"
@@ -1344,10 +1380,11 @@ export const AdminDashboard = ({ onClose }) => {
                     Confirm New Password *
                   </label>
                   <input
-                    type="password"
+                    type={showAdminPasswords ? 'text' : 'password'}
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
+                    autoComplete="new-password"
                     value={confirmAdminPass}
                     onChange={(e) => setConfirmAdminPass(e.target.value)}
                     placeholder="Re-enter new password"
@@ -1361,7 +1398,11 @@ export const AdminDashboard = ({ onClose }) => {
                   disabled={isChangingPass}
                   className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {isChangingPass ? 'Updating Password...' : 'Save New Admin Password'}
+                  {isChangingPass
+                    ? 'Updating Password...'
+                    : adminUser?.hasPassword === false
+                      ? 'Save Admin Password'
+                      : 'Save New Admin Password'}
                 </button>
               </form>
             </div>

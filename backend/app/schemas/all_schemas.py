@@ -27,20 +27,26 @@ class UserProfile(BaseModel):
     area_locality: Optional[str] = None
     role: str = "customer"
 
+class CustomerChangePassword(BaseModel):
+    currentPassword: Optional[str] = ""
+    newPassword: str
+
 class AdminLogin(BaseModel):
     identifier: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
     password: Optional[str] = ""
-    credential: Optional[str] = None
+    accessToken: Optional[str] = None
 
-class AdminResetPassword(BaseModel):
-    phone: str
-    otp: str
-    newPassword: str
+class AdminRecoverPassword(BaseModel):
+    identifier: str
+    redirectTo: Optional[str] = ""
+
+class AdminRefreshSession(BaseModel):
+    refreshToken: str
 
 class AdminChangePassword(BaseModel):
-    currentPassword: str
+    currentPassword: Optional[str] = ""
     newPassword: str
 
 class GoogleAuthPayload(BaseModel):

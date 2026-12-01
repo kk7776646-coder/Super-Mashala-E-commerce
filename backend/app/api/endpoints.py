@@ -1,17 +1,20 @@
-from fastapi import APIRouter, HTTPException, Depends, status, Request
+from fastapi import APIRouter, HTTPException, Depends, status, Request, Header
 from typing import List, Optional, Any, Dict
 import time
 import uuid
 import re
 import json
-import base64
 
 from ..database.session import get_db, db_wrapper
 from ..core.config import settings
 from ..core.security import (
-    get_password_hash,
-    verify_password,
-    create_admin_session_token,
+    verify_supabase_token,
+    get_admin_allowlist_entry,
+    supabase_sign_in_with_password,
+    supabase_refresh_session,
+    supabase_get_user,
+    supabase_update_user_password,
+    supabase_send_password_recovery,
     get_current_user,
     get_optional_current_user,
     get_optional_admin,
@@ -20,9 +23,10 @@ from ..core.security import (
 from ..schemas.all_schemas import (
     UserRegister,
     UserLogin,
-    UserProfile,
+    CustomerChangePassword,
     AdminLogin,
-    AdminResetPassword,
+    AdminRecoverPassword,
+    AdminRefreshSession,
     AdminChangePassword,
     GoogleAuthPayload,
     ProfileSyncPayload,
@@ -35,21 +39,6 @@ from ..schemas.all_schemas import (
 )
 
 router = APIRouter()
-
-def decode_google_jwt(jwt_token: str) -> Optional[dict]:
-    """Safe parser for Google ID token payload without requiring third party libs"""
-    try:
-        parts = jwt_token.split(".")
-        if len(parts) >= 2:
-            payload = parts[1]
-            rem = len(payload) % 4
-            if rem > 0:
-                payload += "=" * (4 - rem)
-            decoded = base64.urlsafe_b64decode(payload).decode('utf-8')
-            return json.loads(decoded)
-    except Exception:
-        pass
-    return None
 
 def row_to_dict(cursor, row):
     """Converts a SQLite Row or PostgreSQL tuple/dict to a standard python dict"""
@@ -66,122 +55,72 @@ def row_to_dict(cursor, row):
     return dict(row)
 
 # ----------------------------------------------------
-# 1. AUTHENTICATION ENDPOINTS
+# 1. AUTHENTICATION & PASSWORD MANAGEMENT ENDPOINTS
 # ----------------------------------------------------
+def _change_supabase_account_password(
+    user_claims: Dict[str, Any],
+    current_password: str,
+    new_password: str,
+) -> Dict[str, Any]:
+    """Verify session ownership and update an account's password in Supabase Auth."""
+    clean_curr = (current_password or "").strip()
+    clean_new = (new_password or "").strip()
+    if len(clean_new) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
+
+    email = (user_claims.get("email") or "").lower().strip()
+    access_token = (user_claims.get("access_token") or "").strip()
+    if not email or not access_token:
+        raise HTTPException(status_code=401, detail="Valid authenticated session required.")
+
+    full_user = supabase_get_user(access_token) or user_claims
+    providers = full_user.get("providers") or []
+    has_email_provider = "email" in providers
+
+    active_token = access_token
+    refresh_token = ""
+    expires_at = None
+
+    if has_email_provider:
+        if not clean_curr:
+            raise HTTPException(status_code=400, detail="Please enter your current password.")
+        verified_session = supabase_sign_in_with_password(email, clean_curr)
+        active_token = verified_session["access_token"]
+        refresh_token = verified_session.get("refresh_token", "")
+        expires_at = verified_session.get("expires_at")
+
+    supabase_update_user_password(active_token, clean_new)
+    return {
+        "success": True,
+        "message": "Password updated successfully.",
+        "accessToken": active_token,
+        "refreshToken": refresh_token,
+        "expiresAt": expires_at,
+        "hasPassword": True,
+    }
+
+
 @router.post("/auth/register")
-def register_customer(payload: UserRegister):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholder = "%s" if db_wrapper.is_postgres else "?"
-
-        cursor.execute(f"SELECT id FROM profiles WHERE mobile_number = {placeholder}", (payload.mobile_number,))
-        if cursor.fetchone():
-            raise HTTPException(status_code=400, detail="Mobile number already registered.")
-
-        user_id = f"usr_{int(time.time())}_{uuid.uuid4().hex[:6]}"
-        cursor.execute(f'''
-        INSERT INTO profiles (id, full_name, shop_name, mobile_number, email, password_hash, delivery_address, city, area_locality, role)
-        VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, 'customer')
-        ''', (
-            user_id,
-            payload.full_name,
-            payload.shop_name,
-            payload.mobile_number,
-            payload.email,
-            get_password_hash(payload.password),
-            payload.delivery_address,
-            payload.city,
-            payload.area_locality
-        ))
-
-    return {
-        "success": True,
-        "message": "Retailer profile registered successfully",
-        "user": {
-            "id": user_id,
-            "fullName": payload.full_name,
-            "shopName": payload.shop_name,
-            "mobileNumber": payload.mobile_number,
-            "role": "customer"
-        }
-    }
-
 @router.post("/auth/login")
-def login(payload: UserLogin):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholder = "%s" if db_wrapper.is_postgres else "?"
-
-        cursor.execute(f'''
-        SELECT id, full_name, shop_name, mobile_number, email, password_hash, delivery_address, city, area_locality, role
-        FROM profiles
-        WHERE mobile_number = {placeholder} OR email = {placeholder}
-        ''', (payload.username, payload.username))
-        
-        row = row_to_dict(cursor, cursor.fetchone())
-
-    if not row or not verify_password(payload.password, row.get("password_hash") or ""):
-        raise HTTPException(status_code=401, detail="Invalid mobile number/email or password.")
-
-    return {
-        "success": True,
-        "user": {
-            "id": row["id"],
-            "fullName": row["full_name"],
-            "shopName": row["shop_name"],
-            "mobileNumber": row["mobile_number"],
-            "email": row["email"],
-            "deliveryAddress": row["delivery_address"],
-            "city": row["city"],
-            "areaLocality": row["area_locality"],
-            "role": row["role"],
-        }
-    }
-
 @router.post("/auth/google")
-def google_auth(payload: GoogleAuthPayload):
-    google_email = (payload.email or "").lower().strip()
-    full_name = payload.name or "Retail Partner"
-    google_id = payload.sub or ""
-    avatar_url = payload.picture or ""
+def legacy_local_auth_disabled():
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Legacy local authentication is retired. Please sign in with your store account.",
+    )
 
-    if payload.credential:
-        claims = decode_google_jwt(payload.credential)
-        if claims:
-            google_email = claims.get("email", google_email).lower().strip()
-            full_name = claims.get("name", full_name)
-            google_id = claims.get("sub", google_id)
-            avatar_url = claims.get("picture", avatar_url)
 
-    if not google_email:
-        raise HTTPException(status_code=400, detail="Invalid Google login payload.")
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholder = "%s" if db_wrapper.is_postgres else "?"
-
-        cursor.execute(f"SELECT * FROM profiles WHERE email = {placeholder}", (google_email,))
-        existing = row_to_dict(cursor, cursor.fetchone())
-
-        if existing:
-            user_record = existing
-        else:
-            user_id = f"usr_{uuid.uuid4().hex[:10]}"
-            cursor.execute(f'''
-            INSERT INTO profiles (id, full_name, shop_name, email, google_id, avatar_url, role)
-            VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, 'customer')
-            ''', (user_id, full_name, full_name + " Store", google_email, google_id, avatar_url))
-            user_record = {
-                "id": user_id,
-                "full_name": full_name,
-                "shop_name": full_name + " Store",
-                "email": google_email,
-                "mobile_number": "",
-                "delivery_address": "",
-                "role": "customer"
-            }
-
-    return {"success": True, "user": user_record}
+@router.post("/auth/change-password")
+def customer_change_password(
+    payload: CustomerChangePassword,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Allow an authenticated customer to update only their own Supabase Auth password."""
+    return _change_supabase_account_password(
+        current_user,
+        payload.currentPassword or "",
+        payload.newPassword,
+    )
 
 def _upsert_customer_profile(
     cursor,
@@ -359,115 +298,172 @@ def sync_customer_profile(
 
 @router.post("/admin/auth/google")
 @router.post("/admin/auth/login")
-def admin_login(payload: AdminLogin):
+def admin_login(
+    payload: AdminLogin,
+    authorization: Optional[str] = Header(default=None),
+):
+    candidate_token = (payload.accessToken or "").strip()
+    if not candidate_token and authorization and authorization.lower().startswith("bearer "):
+        candidate_token = authorization[7:].strip()
+
+    # Flow A: Verified Supabase token login (e.g. Admin signed in via Google OAuth)
+    if candidate_token:
+        claims = verify_supabase_token(candidate_token)
+        if not claims or not claims.get("email"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired authentication session.",
+            )
+        allowlist_entry = get_admin_allowlist_entry(claims["email"])
+        if not allowlist_entry:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access Denied: This account is not an authorized administrator.",
+            )
+        full_user = supabase_get_user(candidate_token) or claims
+        providers = full_user.get("providers") or []
+        return {
+            "success": True,
+            "sessionToken": candidate_token,
+            "accessToken": candidate_token,
+            "admin": {
+                "id": claims.get("id") or claims.get("sub"),
+                "email": allowlist_entry["email"],
+                "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
+                "name": allowlist_entry["name"] or "Md Anwar (Business Owner)",
+                "role": "admin",
+                "providers": providers,
+                "hasPassword": "email" in providers,
+            },
+        }
+
+    # Flow B: Email or registered phone + Supabase password login
     identifier = (payload.identifier or payload.email or payload.phone or "").lower().strip()
     password = (payload.password or "").strip()
 
-    if payload.credential:
-        claims = decode_google_jwt(payload.credential)
-        if claims and "email" in claims:
-            identifier = claims["email"].lower().strip()
-
     if not identifier:
-        raise HTTPException(status_code=400, detail="Missing administrator email or phone number.")
+        raise HTTPException(status_code=400, detail="Please enter an administrator email or phone number.")
+    if not password:
+        raise HTTPException(status_code=400, detail="Please enter your password.")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholder = "%s" if db_wrapper.is_postgres else "?"
-
-        cursor.execute(
-            f"SELECT email, phone, name, password FROM admin_allowlist WHERE LOWER(email) = {placeholder} OR phone = {placeholder} ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
-            (identifier, identifier),
-        )
-        row = row_to_dict(cursor, cursor.fetchone())
-
-    if not row:
+    allowlist_entry = get_admin_allowlist_entry(identifier)
+    if not allowlist_entry:
         raise HTTPException(
-            status_code=403, 
-            detail=f"Access Denied: Identifier '{identifier}' is NOT an authorized administrator for Super Mashala."
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: Account is not an authorized administrator.",
         )
 
-    expected_password = (row.get("password") or "").strip() or settings.ADMIN_INITIAL_PASSWORD
-    if not expected_password:
-        raise HTTPException(
-            status_code=503,
-            detail="Admin sign-in is temporarily unavailable. Please try again later."
-        )
-    if not password or password != expected_password:
-        raise HTTPException(
-            status_code=401, 
-            detail="Access Denied: Invalid Admin Security Password."
-        )
+    auth_res = supabase_sign_in_with_password(allowlist_entry["email"], password)
+    access_token = auth_res["access_token"]
+    full_user = supabase_get_user(access_token) or {}
+    providers = full_user.get("providers") or ["email"]
+    user_obj = auth_res.get("user") or {}
 
-    session_token = create_admin_session_token(row.get("email") or identifier)
     return {
         "success": True,
-        "sessionToken": session_token,
+        "sessionToken": access_token,
+        "accessToken": access_token,
+        "refreshToken": auth_res.get("refresh_token", ""),
+        "expiresAt": auth_res.get("expires_at"),
         "admin": {
-            "email": row.get("email"),
-            "phone": row.get("phone") or "9527898176",
-            "name": row.get("name") or "Md Anwar (Business Owner)",
-            "role": "admin"
-        }
+            "id": user_obj.get("id") or full_user.get("id"),
+            "email": allowlist_entry["email"],
+            "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
+            "name": allowlist_entry["name"] or "Md Anwar (Business Owner)",
+            "role": "admin",
+            "providers": providers,
+            "hasPassword": True,
+        },
     }
+
+
+@router.get("/admin/auth/session")
+def get_admin_session(admin_user: Dict[str, Any] = Depends(get_current_admin)):
+    """Verify active admin session server-side and return sanitized account capabilities."""
+    full_user = supabase_get_user(admin_user["access_token"]) or admin_user
+    providers = full_user.get("providers") or []
+    return {
+        "success": True,
+        "admin": {
+            "id": admin_user.get("id") or admin_user.get("sub"),
+            "email": admin_user["email"],
+            "phone": admin_user.get("phone") or settings.OWNER_PHONE,
+            "name": admin_user.get("name") or "Md Anwar (Business Owner)",
+            "role": "admin",
+            "providers": providers,
+            "hasPassword": "email" in providers,
+        },
+    }
+
+
+@router.post("/admin/auth/refresh")
+def admin_refresh_session(payload: AdminRefreshSession):
+    """Refresh an admin Supabase access token after verifying allowlist status."""
+    refresh_token = (payload.refreshToken or "").strip()
+    if not refresh_token:
+        raise HTTPException(status_code=400, detail="Refresh token is required.")
+
+    refreshed = supabase_refresh_session(refresh_token)
+    access_token = refreshed["access_token"]
+    claims = verify_supabase_token(access_token)
+    if not claims or not claims.get("email"):
+        raise HTTPException(status_code=401, detail="Invalid refreshed session.")
+
+    allowlist_entry = get_admin_allowlist_entry(claims["email"])
+    if not allowlist_entry:
+        raise HTTPException(status_code=403, detail="Access Denied: Administrator privileges revoked.")
+
+    return {
+        "success": True,
+        "sessionToken": access_token,
+        "accessToken": access_token,
+        "refreshToken": refreshed.get("refresh_token", refresh_token),
+        "expiresAt": refreshed.get("expires_at"),
+    }
+
 
 @router.post("/admin/auth/change-password")
 def admin_change_password(
     payload: AdminChangePassword,
     admin_user: Dict[str, Any] = Depends(get_current_admin),
 ):
-    current_pass = (payload.currentPassword or "").strip()
-    new_pass = (payload.newPassword or "").strip()
+    """Allow an authenticated, allowlisted administrator to update their own Supabase password."""
+    result = _change_supabase_account_password(
+        admin_user,
+        payload.currentPassword or "",
+        payload.newPassword,
+    )
+    result["message"] = "Admin password updated successfully."
+    return result
 
-    if not new_pass or len(new_pass) < 6:
-        raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
 
-    admin_email = (admin_user.get("email") or "").lower().strip()
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholder = "%s" if db_wrapper.is_postgres else "?"
-        cursor.execute(f"SELECT password FROM admin_allowlist WHERE LOWER(email) = {placeholder}", (admin_email,))
-        row = cursor.fetchone()
-        expected = ((row[0] if row else "") or "").strip() or settings.ADMIN_INITIAL_PASSWORD
+@router.post("/admin/auth/recover")
+def admin_recover_password(payload: AdminRecoverPassword):
+    """Send a Supabase password recovery email to an allowlisted administrator email."""
+    identifier = (payload.identifier or "").strip().lower()
+    if not identifier:
+        raise HTTPException(status_code=400, detail="Please enter an authorized administrator email or phone number.")
 
-        if not expected or current_pass != expected:
-            raise HTTPException(status_code=401, detail="Current admin password is incorrect.")
-
-        cursor.execute(
-            f"UPDATE admin_allowlist SET password = {placeholder} WHERE phone = {placeholder} OR LOWER(email) = {placeholder}",
-            (new_pass, settings.OWNER_PHONE or "9527898176", admin_email),
+    allowlist_entry = get_admin_allowlist_entry(identifier)
+    if not allowlist_entry:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is not registered as an authorized administrator.",
         )
 
-    settings.ADMIN_INITIAL_PASSWORD = new_pass
-    return {"success": True, "message": "Admin password updated successfully."}
-
-@router.post("/admin/auth/reset-password")
-def admin_reset_password(payload: AdminResetPassword):
-    phone = payload.phone.strip()
-    otp = payload.otp.strip()
-    new_password = payload.newPassword.strip()
-
-    if not phone or phone != "9527898176":
-        raise HTTPException(status_code=400, detail="Phone number is not registered as an authorized administrator.")
-
-    if not settings.ADMIN_RESET_OTP:
-        raise HTTPException(status_code=503, detail="Password reset is currently unavailable.")
-
-    if not otp or otp != settings.ADMIN_RESET_OTP:
-        raise HTTPException(status_code=400, detail="Invalid OTP verification code.")
-
-    if not new_password or len(new_password) < 4:
-        raise HTTPException(status_code=400, detail="Password must be at least 4 characters long.")
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholder = "%s" if db_wrapper.is_postgres else "?"
-        cursor.execute(f"UPDATE admin_allowlist SET password = {placeholder} WHERE phone = '9527898176'", (new_password,))
-
+    supabase_send_password_recovery(allowlist_entry["email"], payload.redirectTo or "")
     return {
         "success": True,
-        "message": "Admin master password reset successfully! You can now log in with your new password."
+        "message": "Password reset link sent to your registered administrator email. Please check your inbox.",
     }
+
+
+@router.post("/admin/auth/reset-password")
+def legacy_admin_reset_disabled():
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Please use email password recovery instead.",
+    )
 
 # ----------------------------------------------------
 # 2. CATEGORIES ENDPOINT

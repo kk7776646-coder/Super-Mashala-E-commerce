@@ -115,13 +115,16 @@ def check_db_health() -> dict:
 
     # Check Supabase status if configured
     supabase_url = settings.effective_supabase_url
-    service_key = settings.effective_service_role_key
-    if supabase_url and service_key:
+    api_key = settings.effective_service_role_key or settings.SUPABASE_ANON_KEY
+    if supabase_url and api_key:
         try:
             import httpx
+            headers = {"apikey": api_key, "User-Agent": "SuperMashalaBackend/1.0"}
+            if settings.effective_service_role_key:
+                headers["Authorization"] = f"Bearer {settings.effective_service_role_key}"
             r = httpx.get(
                 f"{supabase_url}/auth/v1/health",
-                headers={"apikey": service_key, "Authorization": f"Bearer {service_key}", "User-Agent": "SuperMashalaBackend/1.0"},
+                headers=headers,
                 timeout=3.0
             )
             if r.status_code == 200:
@@ -146,7 +149,6 @@ def init_db():
                 email TEXT PRIMARY KEY,
                 phone TEXT,
                 name TEXT,
-                password TEXT DEFAULT '',
                 authorized_by TEXT DEFAULT 'System Superadmin',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
@@ -157,7 +159,6 @@ def init_db():
                 shop_name TEXT,
                 mobile_number TEXT UNIQUE,
                 email TEXT UNIQUE,
-                password_hash TEXT,
                 google_id TEXT,
                 avatar_url TEXT,
                 delivery_address TEXT,
@@ -317,21 +318,27 @@ def init_db():
             admin_cols = [r[1] for r in c.execute('PRAGMA table_info(admin_allowlist)')]
             if 'phone' not in admin_cols:
                 c.execute('ALTER TABLE admin_allowlist ADD COLUMN phone TEXT')
-            if 'password' not in admin_cols:
-                c.execute("ALTER TABLE admin_allowlist ADD COLUMN password TEXT DEFAULT ''")
+            if 'password' in admin_cols:
+                c.execute("UPDATE admin_allowlist SET password = '' WHERE COALESCE(password, '') != ''")
 
-            # Seed admin allowlist
+            profile_cols = [r[1] for r in c.execute('PRAGMA table_info(profiles)')]
+            if 'password_hash' in profile_cols:
+                c.execute("UPDATE profiles SET password_hash = NULL WHERE password_hash IS NOT NULL")
+
+            # Seed admin allowlist (identities only; passwords live strictly in Supabase Auth)
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             admin_accounts = [
                 ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
                 ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
             ]
-            if settings.ADMIN_EMAIL_OVERRIDE and settings.ADMIN_EMAIL_OVERRIDE not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
-                admin_accounts.append((settings.ADMIN_EMAIL_OVERRIDE, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
             for adm_email, adm_phone, adm_name in admin_accounts:
                 c.execute(
-                    "INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-                    (adm_email, adm_phone, adm_name, settings.ADMIN_INITIAL_PASSWORD),
+                    """
+                    INSERT INTO admin_allowlist (email, phone, name)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(email) DO UPDATE SET phone = excluded.phone, name = excluded.name
+                    """,
+                    (adm_email, adm_phone, adm_name),
                 )
 
             # Seed Categories
@@ -358,7 +365,6 @@ def init_db():
                 email VARCHAR(255) PRIMARY KEY,
                 phone VARCHAR(50),
                 name VARCHAR(150),
-                password VARCHAR(255) DEFAULT '',
                 authorized_by VARCHAR(150) DEFAULT 'System Superadmin',
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
@@ -369,7 +375,6 @@ def init_db():
                 shop_name VARCHAR(200),
                 mobile_number VARCHAR(50) UNIQUE,
                 email VARCHAR(255) UNIQUE,
-                password_hash TEXT,
                 google_id VARCHAR(150),
                 avatar_url TEXT,
                 delivery_address TEXT,
@@ -492,17 +497,15 @@ def init_db():
                 ON CONFLICT (id) DO NOTHING
                 ''', p)
 
-            # Seed admin allowlist
+            # Seed admin allowlist (identities only; passwords live strictly in Supabase Auth)
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             admin_accounts = [
                 ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
                 ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
             ]
-            if settings.ADMIN_EMAIL_OVERRIDE and settings.ADMIN_EMAIL_OVERRIDE not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
-                admin_accounts.append((settings.ADMIN_EMAIL_OVERRIDE, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
             for adm_email, adm_phone, adm_name in admin_accounts:
                 c.execute('''
-                INSERT INTO admin_allowlist (email, phone, name, password)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, password = EXCLUDED.password
-                ''', (adm_email, adm_phone, adm_name, settings.ADMIN_INITIAL_PASSWORD))
+                INSERT INTO admin_allowlist (email, phone, name)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, name = EXCLUDED.name
+                ''', (adm_email, adm_phone, adm_name))

@@ -62,7 +62,16 @@ function BackToTopButton({ hidden, onClick }) {
 }
 
 function SuperMashalaApp() {
-  const { user, adminUser, authError, isPasswordRecovery } = useAuth();
+  const {
+    user,
+    adminUser,
+    authError,
+    isPasswordRecovery,
+    isInvalidResetLink,
+    isAdminPasswordRecovery,
+    adminOAuthStatus,
+    setAdminOAuthStatus,
+  } = useAuth();
   const { isCartOpen, cart } = useCart();
   const [activeSection, setActiveSection] = useState('home');
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -81,12 +90,28 @@ function SuperMashalaApp() {
     selectedCategoryRef.current = selectedCategory;
   }, [selectedCategory]);
 
-  // Open auth modal automatically if OAuth returned an error or user clicked password recovery email link
+  // Open auth modal automatically for customer OAuth errors, recovery, or invalid/expired reset links
   useEffect(() => {
-    if (isPasswordRecovery || (authError && !user)) {
+    if (isPasswordRecovery || isInvalidResetLink || (authError && !user)) {
       setIsAuthOpen(true);
     }
-  }, [isPasswordRecovery, authError, user]);
+  }, [isPasswordRecovery, isInvalidResetLink, authError, user]);
+
+  // Handle admin OAuth verification redirects and admin password recovery flow
+  useEffect(() => {
+    if (adminOAuthStatus === 'success') {
+      setIsAdminLoginOpen(false);
+      setIsAdminDashboardOpen(true);
+      setAdminOAuthStatus(null);
+    } else if (adminOAuthStatus === 'error') {
+      setIsAdminDashboardOpen(false);
+      setIsAdminLoginOpen(true);
+      setAdminOAuthStatus(null);
+    } else if (isAdminPasswordRecovery) {
+      setIsAdminDashboardOpen(false);
+      setIsAdminLoginOpen(true);
+    }
+  }, [adminOAuthStatus, isAdminPasswordRecovery, setAdminOAuthStatus]);
 
   // Resume checkout automatically only when customer authenticates with real cart items
   useEffect(() => {

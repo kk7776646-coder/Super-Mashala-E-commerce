@@ -31,12 +31,11 @@ This guide explains how to deploy the platform to production:
    - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 4. In **Environment Variables**, add:
    - `SECRET_KEY`: (A strong random secret string)
-   - `ADMIN_INITIAL_PASSWORD`: (Set a strong admin password)
-   - `ADMIN_RESET_OTP`: (Optional; set only when password recovery is configured)
    - `OWNER_PHONE`: `9527898176`
    - `UPI_ID`: `9527898176@upi`
    - `SUPABASE_URL`: `https://your-project.supabase.co`
-   - `SUPABASE_SERVICE_ROLE_KEY`: `your-supabase-service-role-key`
+   - `SUPABASE_ANON_KEY`: `your-supabase-anon-key`
+   - `SUPABASE_SERVICE_ROLE_KEY`: `your-supabase-service-role-key` (backend only; optional)
    - `DATABASE_MODE`: `supabase`
 5. Click **Deploy Web Service**.
 
