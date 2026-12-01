@@ -407,6 +407,84 @@ export const OrderProvider = ({ children }) => {
     }
   };
 
+  // Helper to handle admin API failures consistently
+  const handleAdminApiError = async (res, fallbackMsg) => {
+    let errMsg = fallbackMsg;
+    try {
+      const errData = await res.json();
+      errMsg = errData.detail || errMsg;
+    } catch {
+      // ignore non-json
+    }
+    if (res.status === 401 && logoutAdmin) {
+      logoutAdmin();
+      errMsg = 'Admin session expired. Please sign in again.';
+    }
+    return { success: false, error: errMsg };
+  };
+
+  // Admin deletes a single order
+  const deleteOrder = async (orderId) => {
+    try {
+      const headers = {};
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
+      const res = await fetch(`${API_BASE}/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'DELETE',
+        headers,
+      });
+      if (!res.ok) {
+        return handleAdminApiError(res, 'Failed to delete order.');
+      }
+      setOrders((prev) => {
+        const next = prev.filter((ord) => ord.id !== orderId);
+        try {
+          localStorage.setItem('sm_orders', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message || 'Network error while deleting order.' };
+    }
+  };
+
+  // Admin clears orders ('all' or 'cancelled')
+  const clearAllOrders = async (scope = 'all') => {
+    try {
+      const headers = {};
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
+      const res = await fetch(`${API_BASE}/api/orders?scope=${encodeURIComponent(scope)}`, {
+        method: 'DELETE',
+        headers,
+      });
+      if (!res.ok) {
+        return handleAdminApiError(res, 'Failed to clear orders.');
+      }
+      const data = await res.json().catch(() => ({}));
+      setOrders((prev) => {
+        const next =
+          scope === 'cancelled'
+            ? prev.filter((ord) => (ord.status || '').toLowerCase() !== 'cancelled')
+            : [];
+        try {
+          if (next.length === 0) {
+            localStorage.removeItem('sm_orders');
+          } else {
+            localStorage.setItem('sm_orders', JSON.stringify(next));
+          }
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      return { success: true, deletedCount: data.deletedCount ?? 0 };
+    } catch (err) {
+      return { success: false, error: err.message || 'Network error while clearing orders.' };
+    }
+  };
+
   return (
     <OrderContext.Provider value={{
       orders,
@@ -417,6 +495,8 @@ export const OrderProvider = ({ children }) => {
       recordInvoicePrint,
       updateOrderStatus,
       updatePaymentStatus,
+      deleteOrder,
+      clearAllOrders,
       verifyPayment,
       checkPaymentStatus,
       addProduct,

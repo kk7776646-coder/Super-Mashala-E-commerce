@@ -29,7 +29,8 @@ import {
   Check,
   Menu,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  Trash2
 } from 'lucide-react';
 import { useOrders } from '../../context/OrderContext';
 import { useAuth } from '../../context/AuthContext';
@@ -42,7 +43,9 @@ export const AdminDashboard = ({ onClose }) => {
     orders, 
     products, 
     updateOrderStatus, 
-    updatePaymentStatus, 
+    updatePaymentStatus,
+    deleteOrder,
+    clearAllOrders,
     updateProduct, 
     addProduct 
   } = useOrders();
@@ -91,10 +94,39 @@ export const AdminDashboard = ({ onClose }) => {
     }
   };
   
-  // Orders filter & search
+  // Orders filter, search & delete state
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState(null);
+  const [pendingOrderAction, setPendingOrderAction] = useState(null);
+  const [isDeletingOrders, setIsDeletingOrders] = useState(false);
+  const [orderActionError, setOrderActionError] = useState('');
+
+  const cancelledOrdersCount = orders.filter(
+    (o) => (o.status || '').toLowerCase() === 'cancelled'
+  ).length;
+
+  const handleConfirmOrderDelete = async () => {
+    if (!pendingOrderAction) return;
+    setOrderActionError('');
+    setIsDeletingOrders(true);
+
+    let res;
+    if (pendingOrderAction.type === 'single') {
+      res = await deleteOrder(pendingOrderAction.order.id);
+    } else if (pendingOrderAction.type === 'cancelled') {
+      res = await clearAllOrders('cancelled');
+    } else {
+      res = await clearAllOrders('all');
+    }
+
+    setIsDeletingOrders(false);
+    if (res?.success === false) {
+      setOrderActionError(res.error || 'Could not delete orders.');
+      return;
+    }
+    setPendingOrderAction(null);
+  };
 
   // Product Editing State
   const [editingProduct, setEditingProduct] = useState(null);
@@ -540,21 +572,32 @@ export const AdminDashboard = ({ onClose }) => {
           {activeTab === 'orders' && (
             <div className="space-y-4 animate-fadeIn">
               
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-sans text-lg font-bold text-gray-900">
                     Wholesale Order Management
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Review incoming shopkeeper orders, update status, and download invoices.
+                    Review incoming shopkeeper orders, update status, download invoices, or delete cancelled orders.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 sm:flex-initial min-w-[180px]">
+                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder="Search ID, shop, phone..."
+                      className="w-full sm:w-48 pl-8 pr-3 py-2 text-xs font-medium rounded-xl border border-gray-300 bg-white text-gray-800 outline-none focus:border-brand-primary"
+                    />
+                  </div>
+
                   <select
                     value={orderStatusFilter}
                     onChange={(e) => setOrderStatusFilter(e.target.value)}
-                    className="text-xs font-semibold rounded-xl border border-gray-300 px-3 py-2 bg-white text-gray-800 outline-none focus:border-brand-primary"
+                    className="text-xs font-semibold rounded-xl border border-gray-300 px-3 py-2 bg-white text-gray-800 outline-none focus:border-brand-primary cursor-pointer"
                   >
                     <option value="all">All Statuses ({orders.length})</option>
                     <option value="Order Placed">Order Placed</option>
@@ -562,115 +605,337 @@ export const AdminDashboard = ({ onClose }) => {
                     <option value="Packing">Packing</option>
                     <option value="Out for Delivery">Out for Delivery</option>
                     <option value="Delivered">Delivered</option>
-                    <option value="Cancelled">Cancelled</option>
+                    <option value="Cancelled">Cancelled ({cancelledOrdersCount})</option>
                   </select>
+
+                  {cancelledOrdersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderActionError('');
+                        setPendingOrderAction({ type: 'cancelled', count: cancelledOrdersCount });
+                      }}
+                      className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer active:scale-[0.98]"
+                      title="Delete all cancelled orders"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Clear Cancelled ({cancelledOrdersCount})</span>
+                    </button>
+                  )}
+
+                  {orders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderActionError('');
+                        setPendingOrderAction({ type: 'all', count: orders.length });
+                      }}
+                      className="px-3 py-2 rounded-xl border border-red-300 bg-white hover:bg-red-600 hover:text-white hover:border-red-600 text-red-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer active:scale-[0.98]"
+                      title="Delete all orders"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Clear All</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {/* Order List */}
+              {orderActionError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-2">
+                  <span>{orderActionError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOrderActionError('')}
+                    className="text-red-500 hover:text-red-800 cursor-pointer"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {/* Order List (Responsive Cards on Mobile/Small Tablets, Table on Desktop) */}
               <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
                 {filteredOrders.length === 0 ? (
-                  <div className="text-center py-16 text-gray-500 text-xs space-y-2">
+                  <div className="text-center py-16 text-gray-500 text-xs space-y-2 px-4">
                     <ShoppingBag className="w-10 h-10 text-gray-300 mx-auto" />
                     <p className="font-bold text-gray-800 text-sm">No Orders Found</p>
                     <p>There are no orders matching your current search or filter.</p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase text-[10px] tracking-wider">
-                        <tr>
-                          <th className="py-3 px-4">Order ID &amp; Date</th>
-                          <th className="py-3 px-4">Retailer / Store</th>
-                          <th className="py-3 px-4">Ordered Packets</th>
-                          <th className="py-3 px-4">Total Amount</th>
-                          <th className="py-3 px-4">Payment</th>
-                          <th className="py-3 px-4">Order Status</th>
-                          <th className="py-3 px-4 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {filteredOrders.map(order => (
-                          <tr key={order.id} className="hover:bg-gray-50/80 transition-colors">
-                            <td className="py-3 px-4">
-                              <span className="font-mono font-bold text-gray-900 block">{order.id}</span>
-                              <span className="text-[11px] text-gray-500">
-                                {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                              </span>
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <span className="font-bold text-gray-900 block">{order.shopName}</span>
-                              <span className="text-[11px] text-gray-500">{order.customerName} ({order.contactNumber})</span>
-                              <p className="text-[10px] text-gray-400 max-w-xs truncate">{order.deliveryAddress}</p>
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <span className="font-semibold text-gray-800">{order.items?.length || 0} product(s)</span>
-                              <div className="text-[10px] text-gray-500 max-w-xs truncate">
-                                {(order.items || []).map(i => `${i.quantity}x ${i.name} ${i.piecesPerPacket ? `(${i.piecesPerPacket} pcs)` : ''}`).join(', ')}
-                              </div>
-                            </td>
-
-                            <td className="py-3 px-4 font-sans font-bold text-sm text-gray-900">
-                              ₹{Number(order.totalAmount || 0).toFixed(2)}
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <span className="font-semibold text-gray-800 block">{order.paymentMethod}</span>
-                              {order.transactionId && (
-                                <span className="text-[10px] font-mono text-emerald-700 font-bold block mt-0.5">
-                                  UTR: {order.transactionId}
+                  <>
+                    {/* Mobile & Tablet Card Layout */}
+                    <div className="md:hidden divide-y divide-gray-100">
+                      {filteredOrders.map(order => {
+                        const isCancelled = (order.status || '').toLowerCase() === 'cancelled';
+                        return (
+                          <div
+                            key={order.id}
+                            className={`p-4 space-y-3 transition-colors ${isCancelled ? 'bg-rose-50/35' : 'bg-white'}`}
+                          >
+                            {/* Top Row: ID, Date & Quick Delete Icon */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <span className="font-mono font-bold text-sm text-gray-900 block">
+                                  {order.id}
                                 </span>
-                              )}
-                              <select
-                                value={(order.paymentStatus || 'PENDING').toUpperCase()}
-                                onChange={(e) => updatePaymentStatus(order.id, e.target.value)}
-                                className={`text-[11px] font-bold rounded px-1.5 py-0.5 border mt-1 outline-none ${
-                                  (order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                    : (order.paymentStatus || '').toUpperCase() === 'FAILED'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                    : 'bg-amber-50 text-amber-700 border-amber-300'
-                                }`}
-                              >
-                                <option value="PENDING">PENDING</option>
-                                <option value="PROCESSING">PROCESSING</option>
-                                <option value="PAID">PAID</option>
-                                <option value="FAILED">FAILED</option>
-                              </select>
-                            </td>
+                                <span className="text-[11px] text-gray-500">
+                                  {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                </span>
+                              </div>
 
-                            <td className="py-3 px-4">
-                              <select
-                                value={order.status}
-                                onChange={(e) => updateOrderStatus(order.id, e.target.value)}
-                                className="text-xs font-bold rounded-lg px-2.5 py-1 border border-gray-300 bg-white text-gray-900 outline-none focus:border-brand-primary"
-                              >
-                                <option value="Order Placed">Order Placed</option>
-                                <option value="Confirmed">Confirmed</option>
-                                <option value="Packing">Packing</option>
-                                <option value="Out for Delivery">Out for Delivery</option>
-                                <option value="Delivered">Delivered</option>
-                                <option value="Cancelled">Cancelled</option>
-                              </select>
-                            </td>
+                              <div className="flex items-center gap-2">
+                                <span className="font-sans font-bold text-base text-brand-primary tabular-nums">
+                                  ₹{Number(order.totalAmount || 0).toFixed(2)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOrderActionError('');
+                                    setPendingOrderAction({ type: 'single', order });
+                                  }}
+                                  className={`p-2 rounded-lg border transition-colors cursor-pointer active:scale-95 ${
+                                    isCancelled
+                                      ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+                                      : 'bg-white text-gray-500 border-gray-200 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
+                                  }`}
+                                  title={isCancelled ? 'Delete cancelled order' : 'Delete order'}
+                                  aria-label={`Delete order ${order.id}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
 
-                            <td className="py-3 px-4 text-right">
+                            {/* Store Info & Items */}
+                            <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 space-y-1 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-gray-900">{order.shopName}</span>
+                                <a
+                                  href={`tel:${order.contactNumber}`}
+                                  className="text-[11px] font-semibold text-brand-primary underline"
+                                >
+                                  {order.contactNumber}
+                                </a>
+                              </div>
+                              <p className="text-[11px] text-gray-600">
+                                {order.customerName} • {order.deliveryAddress}
+                              </p>
+                              <p className="text-[11px] text-gray-700 pt-1 border-t border-gray-200/70">
+                                <strong>{order.items?.length || 0} item(s):</strong>{' '}
+                                {(order.items || []).map(i => `${i.quantity}x ${i.name}`).join(', ')}
+                              </p>
+                            </div>
+
+                            {/* Payment & Status Controls */}
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                                  Payment ({order.paymentMethod})
+                                </label>
+                                <select
+                                  value={(order.paymentStatus || 'PENDING').toUpperCase()}
+                                  onChange={(e) => updatePaymentStatus(order.id, e.target.value)}
+                                  className={`w-full text-xs font-bold rounded-lg px-2.5 py-2 border outline-none ${
+                                    (order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                      : (order.paymentStatus || '').toUpperCase() === 'FAILED'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                      : 'bg-amber-50 text-amber-700 border-amber-300'
+                                  }`}
+                                >
+                                  <option value="PENDING">PENDING</option>
+                                  <option value="PROCESSING">PROCESSING</option>
+                                  <option value="PAID">PAID</option>
+                                  <option value="FAILED">FAILED</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                                  Order Status
+                                </label>
+                                <select
+                                  value={order.status}
+                                  onChange={(e) => updateOrderStatus(order.id, e.target.value)}
+                                  className={`w-full text-xs font-bold rounded-lg px-2.5 py-2 border outline-none ${
+                                    isCancelled
+                                      ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                      : 'bg-white text-gray-900 border-gray-300 focus:border-brand-primary'
+                                  }`}
+                                >
+                                  <option value="Order Placed">Order Placed</option>
+                                  <option value="Confirmed">Confirmed</option>
+                                  <option value="Packing">Packing</option>
+                                  <option value="Out for Delivery">Out for Delivery</option>
+                                  <option value="Delivered">Delivered</option>
+                                  <option value="Cancelled">Cancelled</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            {order.transactionId && (
+                              <p className="text-[10px] font-mono text-emerald-700 font-bold">
+                                UTR: {order.transactionId}
+                              </p>
+                            )}
+
+                            {/* Bottom Touch Buttons */}
+                            <div className="flex items-center gap-2 pt-1">
                               <button
+                                type="button"
                                 onClick={() => setSelectedInvoiceOrder(order)}
-                                className="px-3 py-1.5 rounded-lg border border-gray-300 hover:border-brand-primary hover:bg-brand-surface text-gray-700 text-xs font-bold flex items-center gap-1.5 ml-auto transition-colors cursor-pointer"
-                                title="View & Download Invoice PDF"
+                                className="flex-1 py-2 px-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
                               >
                                 <Download className="w-3.5 h-3.5 text-brand-primary" />
-                                <span>Invoice</span>
+                                <span>Download Invoice</span>
                               </button>
-                            </td>
+                              {isCancelled && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOrderActionError('');
+                                    setPendingOrderAction({ type: 'single', order });
+                                  }}
+                                  className="py-2 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Table Layout */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase text-[10px] tracking-wider">
+                          <tr>
+                            <th className="py-3 px-4">Order ID &amp; Date</th>
+                            <th className="py-3 px-4">Retailer / Store</th>
+                            <th className="py-3 px-4">Ordered Packets</th>
+                            <th className="py-3 px-4">Total Amount</th>
+                            <th className="py-3 px-4">Payment</th>
+                            <th className="py-3 px-4">Order Status</th>
+                            <th className="py-3 px-4 text-right">Actions</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {filteredOrders.map(order => {
+                            const isCancelled = (order.status || '').toLowerCase() === 'cancelled';
+                            return (
+                              <tr
+                                key={order.id}
+                                className={`transition-colors ${isCancelled ? 'bg-rose-50/35 hover:bg-rose-50/60' : 'hover:bg-gray-50/80'}`}
+                              >
+                                <td className="py-3 px-4">
+                                  <span className="font-mono font-bold text-gray-900 block">{order.id}</span>
+                                  <span className="text-[11px] text-gray-500">
+                                    {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                  </span>
+                                </td>
+
+                                <td className="py-3 px-4">
+                                  <span className="font-bold text-gray-900 block">{order.shopName}</span>
+                                  <span className="text-[11px] text-gray-500">{order.customerName} ({order.contactNumber})</span>
+                                  <p className="text-[10px] text-gray-400 max-w-xs truncate">{order.deliveryAddress}</p>
+                                </td>
+
+                                <td className="py-3 px-4">
+                                  <span className="font-semibold text-gray-800">{order.items?.length || 0} product(s)</span>
+                                  <div className="text-[10px] text-gray-500 max-w-xs truncate">
+                                    {(order.items || []).map(i => `${i.quantity}x ${i.name} ${i.piecesPerPacket ? `(${i.piecesPerPacket} pcs)` : ''}`).join(', ')}
+                                  </div>
+                                </td>
+
+                                <td className="py-3 px-4 font-sans font-bold text-sm text-gray-900 tabular-nums">
+                                  ₹{Number(order.totalAmount || 0).toFixed(2)}
+                                </td>
+
+                                <td className="py-3 px-4">
+                                  <span className="font-semibold text-gray-800 block">{order.paymentMethod}</span>
+                                  {order.transactionId && (
+                                    <span className="text-[10px] font-mono text-emerald-700 font-bold block mt-0.5">
+                                      UTR: {order.transactionId}
+                                    </span>
+                                  )}
+                                  <select
+                                    value={(order.paymentStatus || 'PENDING').toUpperCase()}
+                                    onChange={(e) => updatePaymentStatus(order.id, e.target.value)}
+                                    className={`text-[11px] font-bold rounded px-1.5 py-0.5 border mt-1 outline-none cursor-pointer ${
+                                      (order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                        : (order.paymentStatus || '').toUpperCase() === 'FAILED'
+                                        ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                        : 'bg-amber-50 text-amber-700 border-amber-300'
+                                    }`}
+                                  >
+                                    <option value="PENDING">PENDING</option>
+                                    <option value="PROCESSING">PROCESSING</option>
+                                    <option value="PAID">PAID</option>
+                                    <option value="FAILED">FAILED</option>
+                                  </select>
+                                </td>
+
+                                <td className="py-3 px-4">
+                                  <select
+                                    value={order.status}
+                                    onChange={(e) => updateOrderStatus(order.id, e.target.value)}
+                                    className={`text-xs font-bold rounded-lg px-2.5 py-1 border outline-none cursor-pointer ${
+                                      isCancelled
+                                        ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                        : 'bg-white text-gray-900 border-gray-300 focus:border-brand-primary'
+                                    }`}
+                                  >
+                                    <option value="Order Placed">Order Placed</option>
+                                    <option value="Confirmed">Confirmed</option>
+                                    <option value="Packing">Packing</option>
+                                    <option value="Out for Delivery">Out for Delivery</option>
+                                    <option value="Delivered">Delivered</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                  </select>
+                                </td>
+
+                                <td className="py-3 px-4">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedInvoiceOrder(order)}
+                                      className="px-3 py-1.5 rounded-lg border border-gray-300 hover:border-brand-primary hover:bg-brand-surface text-gray-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                                      title="View & Download Invoice PDF"
+                                    >
+                                      <Download className="w-3.5 h-3.5 text-brand-primary" />
+                                      <span>Invoice</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOrderActionError('');
+                                        setPendingOrderAction({ type: 'single', order });
+                                      }}
+                                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer active:scale-95 ${
+                                        isCancelled
+                                          ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+                                          : 'bg-white text-gray-500 border-gray-300 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
+                                      }`}
+                                      title={isCancelled ? 'Delete cancelled order' : 'Delete order'}
+                                      aria-label={`Delete order ${order.id}`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -1429,6 +1694,66 @@ export const AdminDashboard = ({ onClose }) => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Order Delete / Clear All Modal */}
+      {pendingOrderAction && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-modal border border-gray-200 space-y-4 animate-fadeIn">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="font-sans text-base font-bold text-gray-900">
+                  {pendingOrderAction.type === 'single'
+                    ? `Delete Order #${pendingOrderAction.order.id}?`
+                    : pendingOrderAction.type === 'cancelled'
+                    ? `Clear ${pendingOrderAction.count} Cancelled Order(s)?`
+                    : `Clear All ${pendingOrderAction.count} Order(s)?`}
+                </h4>
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {pendingOrderAction.type === 'single'
+                    ? (pendingOrderAction.order.status || '').toLowerCase() === 'cancelled'
+                      ? `This will permanently remove cancelled order from ${pendingOrderAction.order.shopName || 'this customer'}.`
+                      : `Order #${pendingOrderAction.order.id} is currently "${pendingOrderAction.order.status}". Delete it permanently from the store records?`
+                    : pendingOrderAction.type === 'cancelled'
+                    ? 'This will permanently delete all cancelled customer orders and their invoices.'
+                    : 'This will permanently delete every customer order, invoice, and payment record from the dashboard.'}
+                </p>
+              </div>
+            </div>
+
+            {orderActionError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">
+                {orderActionError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setPendingOrderAction(null)}
+                disabled={isDeletingOrders}
+                className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmOrderDelete}
+                disabled={isDeletingOrders}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer shadow-xs disabled:opacity-50"
+              >
+                {isDeletingOrders
+                  ? 'Deleting...'
+                  : pendingOrderAction.type === 'all'
+                  ? 'Clear All Orders'
+                  : 'Delete'}
+              </button>
+            </div>
           </div>
         </div>
       )}

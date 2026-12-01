@@ -322,8 +322,8 @@ def decode_google_jwt(jwt_token):
 class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
     def _send_cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Token")
 
     def do_HEAD(self):
         self.send_response(200)
@@ -1293,6 +1293,77 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
     def do_PUT(self):
         # Treat PUT on products or orders identical to PATCH
         self.do_PATCH()
+
+    def _delete_orders_cascade(self, cursor, order_ids):
+        for oid in order_ids:
+            cursor.execute("DELETE FROM payments WHERE order_id = ?", (oid,))
+            cursor.execute("DELETE FROM invoices WHERE order_id = ?", (oid,))
+            cursor.execute("DELETE FROM order_items WHERE order_id = ?", (oid,))
+            cursor.execute("DELETE FROM orders WHERE id = ?", (oid,))
+
+    def do_DELETE(self):
+        from urllib.parse import urlparse, parse_qs
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path == "/api/orders":
+            query = parse_qs(parsed.query)
+            scope = (query.get("scope", ["all"])[0] or "all").strip().lower()
+            if scope not in ("all", "cancelled"):
+                self.send_response(400)
+                self._send_cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "detail": "Invalid clear scope."}).encode("utf-8"))
+                return
+
+            conn = sqlite3.connect(DB_FILE)
+            c = conn.cursor()
+            if scope == "cancelled":
+                c.execute("SELECT id FROM orders WHERE LOWER(COALESCE(order_status, '')) = 'cancelled'")
+            else:
+                c.execute("SELECT id FROM orders")
+            target_ids = [r[0] for r in c.fetchall()]
+            self._delete_orders_cascade(c, target_ids)
+            conn.commit()
+            conn.close()
+
+            self.send_response(200)
+            self._send_cors()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True, "scope": scope, "deletedCount": len(target_ids)}).encode("utf-8"))
+            return
+
+        if path.startswith("/api/orders/"):
+            order_id = path.split("/")[-1]
+            conn = sqlite3.connect(DB_FILE)
+            c = conn.cursor()
+            c.execute("SELECT id FROM orders WHERE id = ? OR order_number = ?", (order_id, order_id))
+            target_ids = [r[0] for r in c.fetchall()]
+            if not target_ids:
+                conn.close()
+                self.send_response(404)
+                self._send_cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "detail": "Order not found."}).encode("utf-8"))
+                return
+
+            self._delete_orders_cascade(c, target_ids)
+            conn.commit()
+            conn.close()
+
+            self.send_response(200)
+            self._send_cors()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True, "orderId": order_id}).encode("utf-8"))
+            return
+
+        self.send_response(404)
+        self._send_cors()
+        self.end_headers()
 
 def run_server():
     init_db()

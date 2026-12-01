@@ -874,6 +874,69 @@ def update_order(
 
     return {"success": True, "orderId": order_id}
 
+
+def _delete_orders_cascade(cursor, placeholder: str, order_ids: List[str]) -> int:
+    """Delete orders and their dependent payment, invoice, and line-item records safely."""
+    if not order_ids:
+        return 0
+    for oid in order_ids:
+        cursor.execute(f"DELETE FROM payments WHERE order_id = {placeholder}", (oid,))
+        cursor.execute(f"DELETE FROM invoices WHERE order_id = {placeholder}", (oid,))
+        cursor.execute(f"DELETE FROM order_items WHERE order_id = {placeholder}", (oid,))
+        cursor.execute(f"DELETE FROM orders WHERE id = {placeholder}", (oid,))
+    return len(order_ids)
+
+
+@router.delete("/orders/{order_id}")
+def delete_single_order(
+    order_id: str,
+    admin_user: Dict[str, Any] = Depends(get_current_admin),
+):
+    placeholder = "%s" if db_wrapper.is_postgres else "?"
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT id FROM orders WHERE id = {placeholder} OR order_number = {placeholder}",
+            (order_id, order_id),
+        )
+        rows = cursor.fetchall()
+        target_ids = [r[0] for r in rows]
+        if not target_ids:
+            raise HTTPException(status_code=404, detail="Order not found.")
+        _delete_orders_cascade(cursor, placeholder, target_ids)
+
+    return {"success": True, "orderId": order_id, "message": "Order deleted successfully."}
+
+
+@router.delete("/orders")
+def clear_orders(
+    scope: str = "all",
+    admin_user: Dict[str, Any] = Depends(get_current_admin),
+):
+    clean_scope = (scope or "all").strip().lower()
+    if clean_scope not in ("all", "cancelled"):
+        raise HTTPException(status_code=400, detail="Invalid clear scope. Use 'all' or 'cancelled'.")
+
+    placeholder = "%s" if db_wrapper.is_postgres else "?"
+    with get_db() as conn:
+        cursor = conn.cursor()
+        if clean_scope == "cancelled":
+            cursor.execute(
+                "SELECT id FROM orders WHERE LOWER(COALESCE(order_status, status, '')) = 'cancelled'"
+            )
+        else:
+            cursor.execute("SELECT id FROM orders")
+
+        target_ids = [r[0] for r in cursor.fetchall()]
+        deleted_count = _delete_orders_cascade(cursor, placeholder, target_ids)
+
+    return {
+        "success": True,
+        "scope": clean_scope,
+        "deletedCount": deleted_count,
+        "message": f"Cleared {deleted_count} order(s).",
+    }
+
 # ----------------------------------------------------
 # 5. REAL-TIME PAYMENT VERIFICATION & WEBHOOKS
 # ----------------------------------------------------
