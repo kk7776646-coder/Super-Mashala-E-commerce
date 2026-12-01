@@ -9,12 +9,15 @@ from ..database.session import get_db, db_wrapper
 from ..core.config import settings
 from ..core.security import (
     verify_supabase_token,
+    normalize_phone_number,
     get_admin_allowlist_entry,
+    _resolve_verified_admin_allowlist,
     supabase_sign_in_with_password,
+    supabase_send_phone_otp,
+    supabase_verify_phone_otp,
     supabase_refresh_session,
     supabase_get_user,
     supabase_update_user_password,
-    supabase_send_password_recovery,
     get_current_user,
     get_optional_current_user,
     get_optional_admin,
@@ -25,7 +28,9 @@ from ..schemas.all_schemas import (
     UserLogin,
     CustomerChangePassword,
     AdminLogin,
-    AdminRecoverPassword,
+    AdminOtpSend,
+    AdminOtpVerify,
+    AdminOtpResetPassword,
     AdminRefreshSession,
     AdminChangePassword,
     GoogleAuthPayload,
@@ -39,6 +44,13 @@ from ..schemas.all_schemas import (
 )
 
 router = APIRouter()
+
+# Server-side rate limiting state for admin SMS OTP requests & brute-force prevention
+_OTP_SEND_COOLDOWN: Dict[str, float] = {}
+_OTP_VERIFY_FAILURES: Dict[str, List[float]] = {}
+_OTP_COOLDOWN_SECONDS = 60
+_OTP_MAX_ATTEMPTS = 5
+_OTP_ATTEMPT_WINDOW_SECONDS = 600
 
 def row_to_dict(cursor, row):
     """Converts a SQLite Row or PostgreSQL tuple/dict to a standard python dict"""
@@ -69,22 +81,31 @@ def _change_supabase_account_password(
         raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
 
     email = (user_claims.get("email") or "").lower().strip()
+    verified_phone = (user_claims.get("verified_phone") or "").strip()
     access_token = (user_claims.get("access_token") or "").strip()
-    if not email or not access_token:
+    if (not email and not verified_phone) or not access_token:
         raise HTTPException(status_code=401, detail="Valid authenticated session required.")
 
     full_user = supabase_get_user(access_token) or user_claims
     providers = full_user.get("providers") or []
-    has_email_provider = "email" in providers
+    verified_phone = full_user.get("verified_phone") or verified_phone
+    email = full_user.get("email") or email
+    has_phone_pass = bool(verified_phone and "phone" in providers)
+    has_email_pass = bool(email and "email" in providers)
 
     active_token = access_token
     refresh_token = ""
     expires_at = None
 
-    if has_email_provider:
+    if has_phone_pass or has_email_pass:
         if not clean_curr:
             raise HTTPException(status_code=400, detail="Please enter your current password.")
-        verified_session = supabase_sign_in_with_password(email, clean_curr)
+        if has_phone_pass and user_claims.get("role") == "admin":
+            verified_session = supabase_sign_in_with_password(password=clean_curr, phone=verified_phone)
+        elif has_email_pass:
+            verified_session = supabase_sign_in_with_password(email=email, password=clean_curr)
+        else:
+            verified_session = supabase_sign_in_with_password(password=clean_curr, phone=verified_phone)
         active_token = verified_session["access_token"]
         refresh_token = verified_session.get("refresh_token", "")
         expires_at = verified_session.get("expires_at")
@@ -297,67 +318,41 @@ def sync_customer_profile(
 
 
 @router.post("/admin/auth/google")
+def legacy_admin_google_disabled():
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Administrator Google login is disabled. Please sign in with your registered phone number and password.",
+    )
+
+
 @router.post("/admin/auth/login")
-def admin_login(
-    payload: AdminLogin,
-    authorization: Optional[str] = Header(default=None),
-):
-    candidate_token = (payload.accessToken or "").strip()
-    if not candidate_token and authorization and authorization.lower().startswith("bearer "):
-        candidate_token = authorization[7:].strip()
-
-    # Flow A: Verified Supabase token login (e.g. Admin signed in via Google OAuth)
-    if candidate_token:
-        claims = verify_supabase_token(candidate_token)
-        if not claims or not claims.get("email"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired authentication session.",
-            )
-        allowlist_entry = get_admin_allowlist_entry(claims["email"])
-        if not allowlist_entry:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access Denied: This account is not an authorized administrator.",
-            )
-        full_user = supabase_get_user(candidate_token) or claims
-        providers = full_user.get("providers") or []
-        return {
-            "success": True,
-            "sessionToken": candidate_token,
-            "accessToken": candidate_token,
-            "admin": {
-                "id": claims.get("id") or claims.get("sub"),
-                "email": allowlist_entry["email"],
-                "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
-                "name": allowlist_entry["name"] or "Md Anwar (Business Owner)",
-                "role": "admin",
-                "avatarUrl": full_user.get("avatar_url") or claims.get("avatar_url") or "",
-                "providers": providers,
-                "hasPassword": "email" in providers,
-            },
-        }
-
-    # Flow B: Email or registered phone + Supabase password login
-    identifier = (payload.identifier or payload.email or payload.phone or "").lower().strip()
+def admin_login(payload: AdminLogin):
+    raw_phone = (payload.phone or payload.identifier or "").strip()
     password = (payload.password or "").strip()
 
-    if not identifier:
-        raise HTTPException(status_code=400, detail="Please enter an administrator email or phone number.")
+    if not raw_phone:
+        raise HTTPException(status_code=400, detail="Please enter your administrator phone number.")
+    if "@" in raw_phone:
+        raise HTTPException(status_code=400, detail="Please sign in using your registered phone number.")
     if not password:
         raise HTTPException(status_code=400, detail="Please enter your password.")
 
-    allowlist_entry = get_admin_allowlist_entry(identifier)
+    norm = normalize_phone_number(raw_phone)
+    if not norm:
+        raise HTTPException(status_code=400, detail="Please enter a valid phone number with country code.")
+    e164_phone, _ = norm
+
+    allowlist_entry = get_admin_allowlist_entry(e164_phone)
     if not allowlist_entry:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access Denied: Account is not an authorized administrator.",
+            detail="Access Denied: This phone number is not authorized for administrator access.",
         )
 
-    auth_res = supabase_sign_in_with_password(allowlist_entry["email"], password)
+    auth_res = supabase_sign_in_with_password(password=password, phone=e164_phone)
     access_token = auth_res["access_token"]
     full_user = supabase_get_user(access_token) or {}
-    providers = full_user.get("providers") or ["email"]
+    providers = full_user.get("providers") or ["phone"]
     user_obj = auth_res.get("user") or {}
 
     return {
@@ -368,10 +363,11 @@ def admin_login(
         "expiresAt": auth_res.get("expires_at"),
         "admin": {
             "id": user_obj.get("id") or full_user.get("id"),
-            "email": allowlist_entry["email"],
-            "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
+            "email": full_user.get("email") or allowlist_entry["email"],
+            "phone": e164_phone,
             "name": allowlist_entry["name"] or "Md Anwar (Business Owner)",
             "role": "admin",
+            "avatarUrl": full_user.get("avatar_url") or "",
             "providers": providers,
             "hasPassword": True,
         },
@@ -383,17 +379,18 @@ def get_admin_session(admin_user: Dict[str, Any] = Depends(get_current_admin)):
     """Verify active admin session server-side and return sanitized account capabilities."""
     full_user = supabase_get_user(admin_user["access_token"]) or admin_user
     providers = full_user.get("providers") or []
+    has_password = ("phone" in providers) or ("email" in providers)
     return {
         "success": True,
         "admin": {
             "id": admin_user.get("id") or admin_user.get("sub"),
-            "email": admin_user["email"],
+            "email": admin_user.get("email") or "",
             "phone": admin_user.get("phone") or settings.OWNER_PHONE,
             "name": admin_user.get("name") or "Md Anwar (Business Owner)",
             "role": "admin",
             "avatarUrl": full_user.get("avatar_url") or admin_user.get("avatar_url") or "",
             "providers": providers,
-            "hasPassword": "email" in providers,
+            "hasPassword": has_password,
         },
     }
 
@@ -408,10 +405,10 @@ def admin_refresh_session(payload: AdminRefreshSession):
     refreshed = supabase_refresh_session(refresh_token)
     access_token = refreshed["access_token"]
     claims = verify_supabase_token(access_token)
-    if not claims or not claims.get("email"):
+    if not claims or (not claims.get("email") and not claims.get("verified_phone")):
         raise HTTPException(status_code=401, detail="Invalid refreshed session.")
 
-    allowlist_entry = get_admin_allowlist_entry(claims["email"])
+    allowlist_entry = _resolve_verified_admin_allowlist(claims)
     if not allowlist_entry:
         raise HTTPException(status_code=403, detail="Access Denied: Administrator privileges revoked.")
 
@@ -439,32 +436,116 @@ def admin_change_password(
     return result
 
 
-@router.post("/admin/auth/recover")
-def admin_recover_password(payload: AdminRecoverPassword):
-    """Send a Supabase password recovery email to an allowlisted administrator email."""
-    identifier = (payload.identifier or "").strip().lower()
-    if not identifier:
-        raise HTTPException(status_code=400, detail="Please enter an authorized administrator email or phone number.")
+@router.post("/admin/auth/otp/send")
+def admin_send_sms_otp(payload: AdminOtpSend):
+    """Send a real 6-digit SMS OTP for authorized admin password reset without leaking phone registration."""
+    norm = normalize_phone_number(payload.phone)
+    if not norm:
+        raise HTTPException(status_code=400, detail="Please enter a valid phone number with country code.")
+    e164_phone, _ = norm
 
-    allowlist_entry = get_admin_allowlist_entry(identifier)
-    if not allowlist_entry:
+    now = time.time()
+    last_sent = _OTP_SEND_COOLDOWN.get(e164_phone, 0.0)
+    elapsed = now - last_sent
+    if elapsed < _OTP_COOLDOWN_SECONDS:
+        wait_secs = int(_OTP_COOLDOWN_SECONDS - elapsed) + 1
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is not registered as an authorized administrator.",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Please wait {wait_secs} seconds before requesting another OTP.",
         )
 
-    supabase_send_password_recovery(allowlist_entry["email"], payload.redirectTo or "")
+    _OTP_SEND_COOLDOWN[e164_phone] = now
+
+    allowlist_entry = get_admin_allowlist_entry(e164_phone)
+    if allowlist_entry:
+        supabase_send_phone_otp(e164_phone)
+
     return {
         "success": True,
-        "message": "Password reset link sent to your registered administrator email. Please check your inbox.",
+        "cooldownSeconds": _OTP_COOLDOWN_SECONDS,
+        "message": "If this phone number is authorized for administrator access, a 6-digit SMS verification code has been sent.",
     }
 
 
+@router.post("/admin/auth/otp/verify")
+def admin_verify_sms_otp(payload: AdminOtpVerify):
+    """Verify a 6-digit SMS OTP via Supabase Auth and issue a short-lived admin recovery token."""
+    norm = normalize_phone_number(payload.phone)
+    clean_otp = re.sub(r"\D", "", (payload.otp or "").strip())
+    if not norm:
+        raise HTTPException(status_code=400, detail="Please enter a valid phone number.")
+    if len(clean_otp) != 6:
+        raise HTTPException(status_code=400, detail="Please enter a valid 6-digit OTP code.")
+
+    e164_phone, _ = norm
+    now = time.time()
+    recent_failures = [t for t in _OTP_VERIFY_FAILURES.get(e164_phone, []) if now - t < _OTP_ATTEMPT_WINDOW_SECONDS]
+    _OTP_VERIFY_FAILURES[e164_phone] = recent_failures
+    if len(recent_failures) >= _OTP_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed verification attempts. Please request a new OTP or try again later.",
+        )
+
+    allowlist_entry = get_admin_allowlist_entry(e164_phone)
+    if not allowlist_entry:
+        recent_failures.append(now)
+        _OTP_VERIFY_FAILURES[e164_phone] = recent_failures
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid, expired, or already-used OTP code.",
+        )
+
+    try:
+        verified = supabase_verify_phone_otp(e164_phone, clean_otp)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            recent_failures.append(now)
+            _OTP_VERIFY_FAILURES[e164_phone] = recent_failures
+        raise
+
+    access_token = verified["access_token"]
+    claims = verify_supabase_token(access_token)
+    if not claims or not _resolve_verified_admin_allowlist(claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: Account is not an authorized administrator.",
+        )
+
+    _OTP_VERIFY_FAILURES.pop(e164_phone, None)
+    return {
+        "success": True,
+        "resetToken": access_token,
+        "accessToken": access_token,
+        "refreshToken": verified.get("refresh_token", ""),
+        "expiresAt": verified.get("expires_at"),
+        "message": "OTP verified. Please set your new administrator password.",
+    }
+
+
+@router.post("/admin/auth/otp/reset-password")
+def admin_complete_otp_password_reset(
+    payload: AdminOtpResetPassword,
+    admin_user: Dict[str, Any] = Depends(get_current_admin),
+):
+    """Update the administrator's Supabase password using a verified SMS OTP recovery token."""
+    clean_new = (payload.newPassword or "").strip()
+    if len(clean_new) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
+
+    supabase_update_user_password(admin_user["access_token"], clean_new)
+    return {
+        "success": True,
+        "message": "Administrator password reset successfully. You can now sign in with your new password.",
+    }
+
+
+@router.post("/admin/auth/recover")
 @router.post("/admin/auth/reset-password")
 def legacy_admin_reset_disabled():
     raise HTTPException(
         status_code=status.HTTP_410_GONE,
-        detail="Please use email password recovery instead.",
+        detail="Please reset your administrator password using SMS OTP verification.",
     )
 
 # ----------------------------------------------------

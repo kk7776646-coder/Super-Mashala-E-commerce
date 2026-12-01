@@ -68,9 +68,6 @@ function SuperMashalaApp() {
     authError,
     isPasswordRecovery,
     isInvalidResetLink,
-    isAdminPasswordRecovery,
-    adminOAuthStatus,
-    setAdminOAuthStatus,
   } = useAuth();
   const { isCartOpen, cart } = useCart();
   const [activeSection, setActiveSection] = useState('home');
@@ -96,22 +93,6 @@ function SuperMashalaApp() {
       setIsAuthOpen(true);
     }
   }, [isPasswordRecovery, isInvalidResetLink, authError, user]);
-
-  // Handle admin OAuth verification redirects and admin password recovery flow
-  useEffect(() => {
-    if (adminOAuthStatus === 'success') {
-      setIsAdminLoginOpen(false);
-      setIsAdminDashboardOpen(true);
-      setAdminOAuthStatus(null);
-    } else if (adminOAuthStatus === 'error') {
-      setIsAdminDashboardOpen(false);
-      setIsAdminLoginOpen(true);
-      setAdminOAuthStatus(null);
-    } else if (isAdminPasswordRecovery) {
-      setIsAdminDashboardOpen(false);
-      setIsAdminLoginOpen(true);
-    }
-  }, [adminOAuthStatus, isAdminPasswordRecovery, setAdminOAuthStatus]);
 
   // Resume checkout automatically only when customer authenticates with real cart items
   useEffect(() => {

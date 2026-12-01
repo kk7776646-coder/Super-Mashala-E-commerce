@@ -1,5 +1,6 @@
+import re
 import time
-from typing import Optional, Any, Dict
+from typing import Optional, Any, Dict, Tuple
 from fastapi import Depends, HTTPException, status, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError, ExpiredSignatureError
@@ -55,11 +56,15 @@ def _format_user_claims(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not providers and app_meta.get("provider"):
         providers = [app_meta["provider"]]
 
+    verified_phone_raw = (payload.get("phone") or "").strip()
+    normalized_verified = normalize_phone_number(verified_phone_raw) if verified_phone_raw else None
+
     return {
         "id": user_id,
         "sub": user_id,
         "email": (payload.get("email") or "").lower().strip(),
-        "phone": payload.get("phone") or meta.get("phone") or meta.get("mobile_number") or "",
+        "verified_phone": normalized_verified[0] if normalized_verified else "",
+        "phone": verified_phone_raw or meta.get("phone") or meta.get("mobile_number") or "",
         "role": payload.get("role", "authenticated"),
         "app_metadata": app_meta,
         "providers": providers,
@@ -72,6 +77,44 @@ def _format_user_claims(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "area_locality": meta.get("area_locality", ""),
         "avatar_url": meta.get("avatar_url") or meta.get("picture") or "",
     }
+
+
+def normalize_phone_number(raw_phone: Optional[str], default_country: str = "+91") -> Optional[Tuple[str, str]]:
+    """
+    Normalize a phone number to E.164 format (defaulting 10-digit Indian numbers to +91).
+    Returns (e164_phone, national_digits) or None when invalid.
+    """
+    if not raw_phone or not isinstance(raw_phone, str):
+        return None
+    stripped = re.sub(r"[\s\-().]", "", raw_phone.strip())
+    if not stripped:
+        return None
+
+    has_plus = stripped.startswith("+")
+    digits = re.sub(r"\D", "", stripped)
+    if not digits:
+        return None
+
+    # Handle leading local trunk zero (e.g., 09527898176 -> 9527898176)
+    if not has_plus and len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+
+    if len(digits) == 10 and not has_plus:
+        return (f"{default_country}{digits}", digits)
+
+    if not has_plus and len(digits) == 12 and digits.startswith("91"):
+        return (f"+{digits}", digits[2:])
+
+    if has_plus and 8 <= len(digits) <= 15:
+        national = digits[2:] if (len(digits) == 12 and digits.startswith("91")) else digits
+        return (f"+{digits}", national)
+
+    # Supabase often stores E.164 phone claims without '+' (e.g. '919527898176')
+    if not has_plus and 11 <= len(digits) <= 15:
+        national = digits[-10:] if len(digits) >= 10 else digits
+        return (f"+{digits}", national)
+
+    return None
 
 
 def _strip_bearer(token: Optional[str]) -> str:
@@ -140,24 +183,153 @@ def _supabase_auth_request(
         )
 
 
-def supabase_sign_in_with_password(email: str, password: str) -> Dict[str, Any]:
-    """Authenticate an email + password user against Supabase Auth."""
+def supabase_sign_in_with_password(
+    email: str = "",
+    password: str = "",
+    *,
+    phone: str = "",
+) -> Dict[str, Any]:
+    """Authenticate an email or E.164 phone + password user against Supabase Auth."""
+    body: Dict[str, Any] = {"password": password}
+    if phone:
+        norm = normalize_phone_number(phone)
+        if not norm:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter a valid phone number with country code.",
+            )
+        body["phone"] = norm[0]
+    else:
+        body["email"] = (email or "").lower().strip()
+
     resp = _supabase_auth_request(
         "POST",
         "/token",
-        payload={"email": email.lower().strip(), "password": password},
+        payload=body,
         params={"grant_type": "password"},
     )
     if resp.status_code != 200:
+        err_code = ""
+        err_msg = ""
+        try:
+            err_json = resp.json()
+            err_code = (err_json.get("error_code") or "").lower()
+            err_msg = (err_json.get("msg") or err_json.get("error_description") or "").lower()
+        except Exception:
+            pass
+
+        if "phone_provider_disabled" in err_code or "phone logins are disabled" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Phone sign-in is not enabled yet on the authentication provider. Enable Phone Auth in Supabase Dashboard.",
+            )
+        if "phone_not_confirmed" in err_code or "not confirmed" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your phone number is not verified. Use Forgot Password to verify via SMS OTP.",
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email/phone or password.",
+            detail="Invalid phone number or password." if phone else "Invalid email or password.",
         )
+
     data = resp.json()
     if not isinstance(data, dict) or not data.get("access_token"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication response.",
+        )
+    return data
+
+
+def supabase_send_phone_otp(phone: str) -> None:
+    """Send an SMS OTP via Supabase Auth for an existing verified phone user (never creates duplicates)."""
+    norm = normalize_phone_number(phone)
+    if not norm:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid phone number.",
+        )
+
+    resp = _supabase_auth_request(
+        "POST",
+        "/otp",
+        payload={"phone": norm[0], "create_user": False},
+    )
+    if resp.status_code not in (200, 204):
+        err_code = ""
+        err_msg = ""
+        try:
+            err_json = resp.json()
+            err_code = (err_json.get("error_code") or "").lower()
+            err_msg = (err_json.get("msg") or err_json.get("error_description") or "").lower()
+        except Exception:
+            pass
+
+        if "otp_disabled" in err_code or "phone_provider_disabled" in err_code or "sms" in err_msg or "twilio" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="SMS OTP service is not enabled yet. Configure Phone Auth and an SMS provider in Supabase Dashboard.",
+            )
+        if resp.status_code == 429 or "rate_limit" in err_code or "over_sms" in err_code:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many OTP requests. Please wait a minute before trying again.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not send SMS OTP. Ensure your phone number is registered cleanly.",
+        )
+
+
+def supabase_verify_phone_otp(phone: str, otp_code: str) -> Dict[str, Any]:
+    """Verify a 6-digit SMS OTP via Supabase Auth and return the short-lived recovery session."""
+    norm = normalize_phone_number(phone)
+    clean_otp = re.sub(r"\D", "", (otp_code or "").strip())
+    if not norm:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid phone number.")
+    if len(clean_otp) != 6:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter the 6-digit SMS OTP code.")
+
+    resp = _supabase_auth_request(
+        "POST",
+        "/verify",
+        payload={
+            "phone": norm[0],
+            "token": clean_otp,
+            "type": "sms",
+        },
+    )
+    if resp.status_code != 200:
+        err_code = ""
+        err_msg = ""
+        try:
+            err_json = resp.json()
+            err_code = (err_json.get("error_code") or "").lower()
+            err_msg = (err_json.get("msg") or err_json.get("error_description") or "").lower()
+        except Exception:
+            pass
+
+        if "phone_provider_disabled" in err_code:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="SMS OTP verification is not enabled yet in Supabase Phone Auth.",
+            )
+        if "expired" in err_code or "expired" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="OTP has expired or was already used. Please request a new OTP.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid, expired, or already-used OTP code.",
+        )
+
+    data = resp.json()
+    if not isinstance(data, dict) or not data.get("access_token"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid OTP verification response.",
         )
     return data
 
@@ -303,7 +475,7 @@ def verify_supabase_token(token: str) -> Optional[Dict[str, Any]]:
 
 
 def get_admin_allowlist_entry(identifier: str) -> Optional[Dict[str, Any]]:
-    """Verify server-side whether an email or registered phone belongs to an authorized admin."""
+    """Verify server-side whether an email or normalized phone belongs to an authorized admin."""
     clean = (identifier or "").strip().lower()
     if not clean:
         return None
@@ -313,26 +485,60 @@ def get_admin_allowlist_entry(identifier: str) -> Optional[Dict[str, Any]]:
     placeholder = "%s" if db_wrapper.is_postgres else "?"
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            f"SELECT email, phone, name FROM admin_allowlist "
-            f"WHERE LOWER(email) = {placeholder} OR phone = {placeholder} "
-            f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
-            (clean, clean),
-        )
+        if "@" in clean:
+            cursor.execute(
+                f"SELECT email, phone, name FROM admin_allowlist "
+                f"WHERE LOWER(email) = {placeholder} "
+                f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
+                (clean,),
+            )
+        else:
+            norm = normalize_phone_number(clean)
+            if not norm:
+                return None
+            e164_phone, national_digits = norm
+            no_plus = e164_phone.lstrip("+")
+            cursor.execute(
+                f"SELECT email, phone, name FROM admin_allowlist "
+                f"WHERE REPLACE(COALESCE(phone, ''), '+', '') IN ({placeholder}, {placeholder}) "
+                f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
+                (no_plus, national_digits),
+            )
         row = cursor.fetchone()
         if not row:
             return None
         if isinstance(row, dict):
+            stored_phone = (row.get("phone") or "").strip()
+            norm_stored = normalize_phone_number(stored_phone)
             return {
                 "email": (row.get("email") or "").lower().strip(),
-                "phone": (row.get("phone") or "").strip(),
+                "phone": norm_stored[0] if norm_stored else stored_phone,
+                "national_phone": norm_stored[1] if norm_stored else stored_phone,
                 "name": row.get("name") or "Super Mashala Admin",
             }
+        stored_phone = (row[1] or "").strip()
+        norm_stored = normalize_phone_number(stored_phone)
         return {
             "email": (row[0] or "").lower().strip(),
-            "phone": (row[1] or "").strip(),
+            "phone": norm_stored[0] if norm_stored else stored_phone,
+            "national_phone": norm_stored[1] if norm_stored else stored_phone,
             "name": row[2] or "Super Mashala Admin",
         }
+
+
+def _resolve_verified_admin_allowlist(claims: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Resolve admin allowlist strictly from Supabase-verified email or verified top-level phone."""
+    verified_email = (claims.get("email") or "").lower().strip()
+    verified_phone = (claims.get("verified_phone") or "").strip()
+    if verified_phone:
+        entry = get_admin_allowlist_entry(verified_phone)
+        if entry:
+            return entry
+    if verified_email:
+        entry = get_admin_allowlist_entry(verified_email)
+        if entry:
+            return entry
+    return None
 
 
 async def get_current_user(
@@ -377,17 +583,17 @@ async def get_optional_admin(
         return None
 
     claims = verify_supabase_token(candidate)
-    if not claims or not claims.get("email"):
+    if not claims or (not claims.get("email") and not claims.get("verified_phone")):
         return None
 
-    allowlist_entry = get_admin_allowlist_entry(claims["email"])
+    allowlist_entry = _resolve_verified_admin_allowlist(claims)
     if not allowlist_entry:
         return None
 
     return {
         **claims,
-        "email": allowlist_entry["email"],
-        "phone": allowlist_entry["phone"] or claims.get("phone") or settings.OWNER_PHONE,
+        "email": claims.get("email") or allowlist_entry["email"],
+        "phone": claims.get("verified_phone") or allowlist_entry["phone"] or settings.OWNER_PHONE,
         "name": allowlist_entry["name"],
         "role": "admin",
         "access_token": candidate,
@@ -408,13 +614,13 @@ async def get_current_admin(
         )
 
     claims = verify_supabase_token(candidate)
-    if not claims or not claims.get("email"):
+    if not claims or (not claims.get("email") and not claims.get("verified_phone")):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired administrator session. Please sign in again.",
         )
 
-    allowlist_entry = get_admin_allowlist_entry(claims["email"])
+    allowlist_entry = _resolve_verified_admin_allowlist(claims)
     if not allowlist_entry:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -423,8 +629,8 @@ async def get_current_admin(
 
     return {
         **claims,
-        "email": allowlist_entry["email"],
-        "phone": allowlist_entry["phone"] or claims.get("phone") or settings.OWNER_PHONE,
+        "email": claims.get("email") or allowlist_entry["email"],
+        "phone": claims.get("verified_phone") or allowlist_entry["phone"] or settings.OWNER_PHONE,
         "name": allowlist_entry["name"],
         "role": "admin",
         "access_token": candidate,

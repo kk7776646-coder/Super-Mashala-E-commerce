@@ -442,7 +442,7 @@ export const AdminDashboard = ({ onClose }) => {
                 Signed in as
               </span>
               <span className="font-bold text-gray-900 truncate block">
-                {adminUser?.email || adminUser?.phone || 'Administrator'}
+                {adminUser?.phone || adminUser?.email || 'Administrator'}
               </span>
             </div>
           </div>
@@ -1312,8 +1312,8 @@ export const AdminDashboard = ({ onClose }) => {
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
                   {adminUser?.hasPassword === false
-                    ? `Set a sign-in password for administrator account (${adminUser?.email || 'Super Mashala Admin'}).`
-                    : `Update the login password for administrator account (${adminUser?.email || 'Super Mashala Admin'}).`}
+                    ? `Set a sign-in password for administrator account (${adminUser?.phone || adminUser?.email || 'Super Mashala Admin'}).`
+                    : `Update the login password for administrator account (${adminUser?.phone || adminUser?.email || 'Super Mashala Admin'}).`}
                 </p>
               </div>
 

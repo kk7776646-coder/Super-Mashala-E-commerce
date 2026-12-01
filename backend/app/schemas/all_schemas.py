@@ -33,14 +33,18 @@ class CustomerChangePassword(BaseModel):
 
 class AdminLogin(BaseModel):
     identifier: Optional[str] = None
-    email: Optional[str] = None
     phone: Optional[str] = None
-    password: Optional[str] = ""
-    accessToken: Optional[str] = None
+    password: str = ""
 
-class AdminRecoverPassword(BaseModel):
-    identifier: str
-    redirectTo: Optional[str] = ""
+class AdminOtpSend(BaseModel):
+    phone: str
+
+class AdminOtpVerify(BaseModel):
+    phone: str
+    otp: str
+
+class AdminOtpResetPassword(BaseModel):
+    newPassword: str
 
 class AdminRefreshSession(BaseModel):
     refreshToken: str

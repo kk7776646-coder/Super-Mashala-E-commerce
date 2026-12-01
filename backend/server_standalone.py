@@ -331,21 +331,66 @@ def _supabase_request(method, path, payload=None, bearer_token=None, params=None
         return e.code, err_json
 
 
+_STANDALONE_OTP_COOLDOWN = {}
+_STANDALONE_OTP_FAILURES = {}
+
+
+def _normalize_phone_e164(raw_phone, default_country="+91"):
+    if not raw_phone or not isinstance(raw_phone, str):
+        return None
+    stripped = re.sub(r"[\s\-().]", "", raw_phone.strip())
+    if not stripped:
+        return None
+    has_plus = stripped.startswith("+")
+    digits = re.sub(r"\D", "", stripped)
+    if not digits:
+        return None
+    if not has_plus and len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) == 10 and not has_plus:
+        return (f"{default_country}{digits}", digits)
+    if not has_plus and len(digits) == 12 and digits.startswith("91"):
+        return (f"+{digits}", digits[2:])
+    if has_plus and 8 <= len(digits) <= 15:
+        national = digits[2:] if (len(digits) == 12 and digits.startswith("91")) else digits
+        return (f"+{digits}", national)
+    if not has_plus and 11 <= len(digits) <= 15:
+        national = digits[-10:] if len(digits) >= 10 else digits
+        return (f"+{digits}", national)
+    return None
+
+
 def _lookup_admin(identifier):
     clean = (identifier or "").strip().lower()
     if not clean:
         return None
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
-    c.execute(
-        "SELECT email, phone, name FROM admin_allowlist WHERE LOWER(email) = ? OR phone = ? ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
-        (clean, clean),
-    )
+    if "@" in clean:
+        c.execute(
+            "SELECT email, phone, name FROM admin_allowlist WHERE LOWER(email) = ? ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
+            (clean,),
+        )
+    else:
+        norm = _normalize_phone_e164(clean)
+        if not norm:
+            conn.close()
+            return None
+        e164, national = norm
+        c.execute(
+            "SELECT email, phone, name FROM admin_allowlist WHERE REPLACE(COALESCE(phone, ''), '+', '') IN (?, ?) ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
+            (e164.lstrip("+"), national),
+        )
     row = c.fetchone()
     conn.close()
     if not row:
         return None
-    return {"email": (row[0] or "").lower().strip(), "phone": (row[1] or "").strip(), "name": row[2] or "Super Mashala Admin"}
+    norm_row = _normalize_phone_e164((row[1] or "").strip())
+    return {
+        "email": (row[0] or "").lower().strip(),
+        "phone": norm_row[0] if norm_row else (row[1] or "").strip(),
+        "name": row[2] or "Super Mashala Admin",
+    }
 
 
 def _verify_standalone_user(token):
@@ -360,9 +405,11 @@ def _verify_standalone_user(token):
     app_meta = data.get("app_metadata") or {}
     identities = data.get("identities") or []
     providers = list(app_meta.get("providers") or [i.get("provider") for i in identities if isinstance(i, dict) and i.get("provider")])
+    norm_phone = _normalize_phone_e164(data.get("phone") or "")
     return {
         "id": data["id"],
         "email": (data.get("email") or "").lower().strip(),
+        "verified_phone": norm_phone[0] if norm_phone else "",
         "providers": providers,
         "access_token": clean,
     }
@@ -621,54 +668,37 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
         data = json.loads(body) if body else {}
 
         # ----------------------------------------------------
-        # 1. ADMIN AUTH & PASSWORD MANAGEMENT (SUPABASE AUTH)
+        # 1. ADMIN PHONE + PASSWORD AUTH & SMS OTP RESET
         # ----------------------------------------------------
-        if self.path in ("/api/admin/auth/google", "/api/admin/auth/login"):
-            candidate_token = (data.get("accessToken") or "").strip()
-            auth_header = self.headers.get("Authorization", "")
-            if not candidate_token and auth_header.lower().startswith("bearer "):
-                candidate_token = auth_header[7:].strip()
-
-            if candidate_token:
-                verified = _verify_standalone_user(candidate_token)
-                allowlist = _lookup_admin(verified.get("email") if verified else "")
-                if not verified:
-                    self._json_response(401, {"success": False, "detail": "Invalid or expired authentication session."})
-                    return
-                if not allowlist:
-                    self._json_response(403, {"success": False, "detail": "Access Denied: This account is not an authorized administrator."})
-                    return
-                providers = verified.get("providers") or []
-                self._json_response(200, {
-                    "success": True,
-                    "sessionToken": candidate_token,
-                    "accessToken": candidate_token,
-                    "admin": {
-                        "id": verified["id"],
-                        "email": allowlist["email"],
-                        "phone": allowlist["phone"] or "9527898176",
-                        "name": allowlist["name"],
-                        "role": "admin",
-                        "providers": providers,
-                        "hasPassword": "email" in providers,
-                    },
-                })
-                return
-
-            identifier = (data.get("identifier") or data.get("email") or data.get("phone") or "").lower().strip()
+        if self.path == "/api/admin/auth/login":
+            raw_phone = (data.get("phone") or data.get("identifier") or "").strip()
             password = (data.get("password") or "").strip()
-            if not identifier or not password:
-                self._json_response(400, {"success": False, "detail": "Please enter administrator identifier and password."})
+            if not raw_phone or "@" in raw_phone:
+                self._json_response(400, {"success": False, "detail": "Please enter your registered administrator phone number."})
                 return
-
-            allowlist = _lookup_admin(identifier)
+            if not password:
+                self._json_response(400, {"success": False, "detail": "Please enter your password."})
+                return
+            norm = _normalize_phone_e164(raw_phone)
+            if not norm:
+                self._json_response(400, {"success": False, "detail": "Please enter a valid phone number with country code."})
+                return
+            e164_phone, _ = norm
+            allowlist = _lookup_admin(e164_phone)
             if not allowlist:
-                self._json_response(403, {"success": False, "detail": "Access Denied: Account is not an authorized administrator."})
+                self._json_response(403, {"success": False, "detail": "Access Denied: This phone number is not authorized for administrator access."})
                 return
 
-            sc, auth_res = _supabase_request("POST", "/token", {"email": allowlist["email"], "password": password}, params={"grant_type": "password"})
+            sc, auth_res = _supabase_request("POST", "/token", {"phone": e164_phone, "password": password}, params={"grant_type": "password"})
             if sc != 200 or not auth_res.get("access_token"):
-                self._json_response(401, {"success": False, "detail": "Invalid email/phone or password."})
+                err_code = (auth_res.get("error_code") or "").lower()
+                if "phone_provider_disabled" in err_code:
+                    self._json_response(503, {"success": False, "detail": "Phone sign-in is not enabled yet in Supabase Auth."})
+                    return
+                if "phone_not_confirmed" in err_code:
+                    self._json_response(403, {"success": False, "detail": "Your phone number is not verified. Use Forgot Password via SMS OTP."})
+                    return
+                self._json_response(401, {"success": False, "detail": "Invalid phone number or password."})
                 return
 
             tok = auth_res["access_token"]
@@ -681,11 +711,11 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 "expiresAt": auth_res.get("expires_at"),
                 "admin": {
                     "id": (auth_res.get("user") or {}).get("id") or verified.get("id"),
-                    "email": allowlist["email"],
-                    "phone": allowlist["phone"] or "9527898176",
+                    "email": verified.get("email") or allowlist["email"],
+                    "phone": e164_phone,
                     "name": allowlist["name"],
                     "role": "admin",
-                    "providers": verified.get("providers") or ["email"],
+                    "providers": verified.get("providers") or ["phone"],
                     "hasPassword": True,
                 },
             })
@@ -700,7 +730,8 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             if not verified:
                 self._json_response(401, {"success": False, "detail": "Authentication required."})
                 return
-            if is_admin_route and not _lookup_admin(verified.get("email")):
+            allow_key = verified.get("verified_phone") or verified.get("email")
+            if is_admin_route and not _lookup_admin(allow_key):
                 self._json_response(403, {"success": False, "detail": "Access Denied: Administrator privileges required."})
                 return
 
@@ -710,15 +741,18 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 self._json_response(400, {"success": False, "detail": "New password must be at least 6 characters long."})
                 return
 
-            has_email = "email" in (verified.get("providers") or [])
+            provs = verified.get("providers") or []
+            has_phone = bool(verified.get("verified_phone") and "phone" in provs)
+            has_email = bool(verified.get("email") and "email" in provs)
             active_tok = verified["access_token"]
             refresh_tok = ""
             expires_at = None
-            if has_email:
+            if has_phone or has_email:
                 if not current_pass:
                     self._json_response(400, {"success": False, "detail": "Please enter your current password."})
                     return
-                sc, login_res = _supabase_request("POST", "/token", {"email": verified["email"], "password": current_pass}, params={"grant_type": "password"})
+                cred_body = {"phone": verified["verified_phone"], "password": current_pass} if (has_phone and is_admin_route) or not has_email else {"email": verified["email"], "password": current_pass}
+                sc, login_res = _supabase_request("POST", "/token", cred_body, params={"grant_type": "password"})
                 if sc != 200 or not login_res.get("access_token"):
                     self._json_response(401, {"success": False, "detail": "Current password is incorrect."})
                     return
@@ -741,19 +775,80 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             })
             return
 
-        if self.path == "/api/admin/auth/recover":
-            identifier = (data.get("identifier") or "").strip().lower()
-            allowlist = _lookup_admin(identifier)
-            if not allowlist:
-                self._json_response(403, {"success": False, "detail": "Account is not registered as an authorized administrator."})
+        if self.path == "/api/admin/auth/otp/send":
+            norm = _normalize_phone_e164(data.get("phone"))
+            if not norm:
+                self._json_response(400, {"success": False, "detail": "Please enter a valid phone number with country code."})
                 return
-            redirect_to = (data.get("redirectTo") or "").strip()
-            params = {"redirect_to": redirect_to} if redirect_to else None
-            sc, err_res = _supabase_request("POST", "/recover", {"email": allowlist["email"]}, params=params)
-            if sc not in (200, 204):
-                self._json_response(400, {"success": False, "detail": err_res.get("msg") or "Unable to send password reset email."})
+            e164_phone, _ = norm
+            now = time.time()
+            last = _STANDALONE_OTP_COOLDOWN.get(e164_phone, 0.0)
+            if now - last < 60:
+                self._json_response(429, {"success": False, "detail": f"Please wait {int(60 - (now - last)) + 1} seconds before requesting another OTP."})
                 return
-            self._json_response(200, {"success": True, "message": "Password reset link sent to your registered administrator email."})
+            _STANDALONE_OTP_COOLDOWN[e164_phone] = now
+            if _lookup_admin(e164_phone):
+                sc, err_res = _supabase_request("POST", "/otp", {"phone": e164_phone, "create_user": False})
+                if sc not in (200, 204):
+                    self._json_response(503, {"success": False, "detail": err_res.get("msg") or "SMS OTP service is not enabled yet in Supabase."})
+                    return
+            self._json_response(200, {
+                "success": True,
+                "cooldownSeconds": 60,
+                "message": "If this phone number is authorized for administrator access, a 6-digit SMS verification code has been sent.",
+            })
+            return
+
+        if self.path == "/api/admin/auth/otp/verify":
+            norm = _normalize_phone_e164(data.get("phone"))
+            otp_code = re.sub(r"\D", "", str(data.get("otp") or "").strip())
+            if not norm or len(otp_code) != 6:
+                self._json_response(400, {"success": False, "detail": "Valid phone number and 6-digit OTP code are required."})
+                return
+            e164_phone, _ = norm
+            now = time.time()
+            fails = [t for t in _STANDALONE_OTP_FAILURES.get(e164_phone, []) if now - t < 600]
+            _STANDALONE_OTP_FAILURES[e164_phone] = fails
+            if len(fails) >= 5:
+                self._json_response(429, {"success": False, "detail": "Too many failed verification attempts. Please try again later."})
+                return
+            if not _lookup_admin(e164_phone):
+                fails.append(now)
+                _STANDALONE_OTP_FAILURES[e164_phone] = fails
+                self._json_response(401, {"success": False, "detail": "Invalid, expired, or already-used OTP code."})
+                return
+            sc, ver_res = _supabase_request("POST", "/verify", {"phone": e164_phone, "token": otp_code, "type": "sms"})
+            if sc != 200 or not ver_res.get("access_token"):
+                fails.append(now)
+                _STANDALONE_OTP_FAILURES[e164_phone] = fails
+                self._json_response(401, {"success": False, "detail": "Invalid, expired, or already-used OTP code."})
+                return
+            _STANDALONE_OTP_FAILURES.pop(e164_phone, None)
+            self._json_response(200, {
+                "success": True,
+                "resetToken": ver_res["access_token"],
+                "accessToken": ver_res["access_token"],
+                "refreshToken": ver_res.get("refresh_token", ""),
+                "expiresAt": ver_res.get("expires_at"),
+                "message": "OTP verified. Please set your new administrator password.",
+            })
+            return
+
+        if self.path == "/api/admin/auth/otp/reset-password":
+            raw_tok = self.headers.get("X-Admin-Token") or self.headers.get("Authorization") or ""
+            verified = _verify_standalone_user(raw_tok)
+            if not verified or not _lookup_admin(verified.get("verified_phone") or verified.get("email")):
+                self._json_response(401, {"success": False, "detail": "Valid OTP recovery session required."})
+                return
+            new_pass = (data.get("newPassword") or "").strip()
+            if len(new_pass) < 6:
+                self._json_response(400, {"success": False, "detail": "New password must be at least 6 characters long."})
+                return
+            sc, upd_res = _supabase_request("PUT", "/user", {"password": new_pass}, bearer_token=verified["access_token"])
+            if sc != 200:
+                self._json_response(400, {"success": False, "detail": upd_res.get("msg") or "Could not update password."})
+                return
+            self._json_response(200, {"success": True, "message": "Administrator password reset successfully."})
             return
 
         if self.path == "/api/admin/auth/refresh":
@@ -763,7 +858,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 self._json_response(401, {"success": False, "detail": "Session expired. Please sign in again."})
                 return
             verified = _verify_standalone_user(ref_res["access_token"])
-            if not verified or not _lookup_admin(verified.get("email")):
+            if not verified or not _lookup_admin(verified.get("verified_phone") or verified.get("email")):
                 self._json_response(403, {"success": False, "detail": "Access Denied."})
                 return
             self._json_response(200, {
@@ -775,8 +870,8 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             })
             return
 
-        if self.path in ("/api/auth/google", "/api/auth/register", "/api/auth/login", "/api/admin/auth/reset-password"):
-            self._json_response(410, {"success": False, "detail": "Please use Supabase authentication."})
+        if self.path in ("/api/admin/auth/google", "/api/admin/auth/recover", "/api/auth/google", "/api/auth/register", "/api/auth/login", "/api/admin/auth/reset-password"):
+            self._json_response(410, {"success": False, "detail": "Please sign in with the updated authentication method."})
             return
 
         # ----------------------------------------------------
