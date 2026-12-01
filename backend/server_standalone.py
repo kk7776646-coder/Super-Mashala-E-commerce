@@ -591,7 +591,19 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             expected_password = (row[3] or "").strip() or ADMIN_INITIAL_PASSWORD
-            if not expected_password or not password or password != expected_password:
+            if not expected_password:
+                self.send_response(503)
+                self._send_cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({
+                    "success": False,
+                    "error": "ADMIN_NOT_CONFIGURED",
+                    "detail": "Admin password is not configured on this server. Set ADMIN_INITIAL_PASSWORD in .env or environment variables."
+                }).encode('utf-8'))
+                return
+
+            if not password or password != expected_password:
                 self.send_response(401)
                 self._send_cors()
                 self.send_header("Content-Type", "application/json")
@@ -599,7 +611,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({
                     "success": False,
                     "error": "UNAUTHORIZED_ADMIN",
-                    "detail": "Access Denied: Invalid Admin Security Password. This portal is strictly restricted to the Super Mashala business owner."
+                    "detail": "Access Denied: Invalid Admin Security Password."
                 }).encode('utf-8'))
                 return
 
@@ -618,6 +630,79 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                     "role": "admin"
                 }
             }).encode('utf-8'))
+            return
+
+        # ----------------------------------------------------
+        # 1A. ADMIN CHANGE PASSWORD (AUTHENTICATED)
+        # ----------------------------------------------------
+        if self.path == "/api/admin/auth/change-password":
+            admin_tok = self.headers.get("X-Admin-Token", "").strip()
+            current_pass = (data.get("currentPassword") or "").strip()
+            new_pass = (data.get("newPassword") or "").strip()
+
+            if not admin_tok:
+                self.send_response(401)
+                self._send_cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "detail": "Admin session token required."}).encode('utf-8'))
+                return
+
+            if not new_pass or len(new_pass) < 6:
+                self.send_response(400)
+                self._send_cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "detail": "New password must be at least 6 characters long."}).encode('utf-8'))
+                return
+
+            conn = sqlite3.connect(DB_FILE)
+            c = conn.cursor()
+            c.execute("SELECT password FROM admin_allowlist WHERE phone = ? OR LOWER(email) = 'mdanwar.mashala@gmail.com' LIMIT 1", (OWNER_PHONE or "9527898176",))
+            row = c.fetchone()
+            expected = ((row[0] if row else "") or "").strip() or ADMIN_INITIAL_PASSWORD
+            if not expected or current_pass != expected:
+                conn.close()
+                self.send_response(401)
+                self._send_cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "detail": "Current admin password is incorrect."}).encode('utf-8'))
+                return
+
+            c.execute("UPDATE admin_allowlist SET password = ? WHERE phone = ? OR LOWER(email) IN ('mdanwar.mashala@gmail.com', 'supermashala.official@gmail.com')", (new_pass, OWNER_PHONE or "9527898176"))
+            conn.commit()
+            conn.close()
+
+            globals()["ADMIN_INITIAL_PASSWORD"] = new_pass
+            os.environ["ADMIN_INITIAL_PASSWORD"] = new_pass
+
+            # Persist updated password to local .env if present
+            root_env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+            if os.path.isfile(root_env):
+                try:
+                    with open(root_env, "r", encoding="utf-8") as f:
+                        lines = f.readlines()
+                    updated_lines = []
+                    found_key = False
+                    for line in lines:
+                        if line.strip().startswith("ADMIN_INITIAL_PASSWORD="):
+                            updated_lines.append(f'ADMIN_INITIAL_PASSWORD="{new_pass}"\n')
+                            found_key = True
+                        else:
+                            updated_lines.append(line)
+                    if not found_key:
+                        updated_lines.append(f'ADMIN_INITIAL_PASSWORD="{new_pass}"\n')
+                    with open(root_env, "w", encoding="utf-8") as f:
+                        f.writelines(updated_lines)
+                except Exception:
+                    pass
+
+            self.send_response(200)
+            self._send_cors()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True, "message": "Admin password updated successfully."}).encode('utf-8'))
             return
 
         # ----------------------------------------------------

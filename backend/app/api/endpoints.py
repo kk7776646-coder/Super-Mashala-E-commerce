@@ -23,6 +23,7 @@ from ..schemas.all_schemas import (
     UserProfile,
     AdminLogin,
     AdminResetPassword,
+    AdminChangePassword,
     GoogleAuthPayload,
     ProfileSyncPayload,
     ProductCreate,
@@ -387,10 +388,15 @@ def admin_login(payload: AdminLogin):
         )
 
     expected_password = (row.get("password") or "").strip() or settings.ADMIN_INITIAL_PASSWORD
-    if not expected_password or not password or password != expected_password:
+    if not expected_password:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin password is not configured on this server. Set ADMIN_INITIAL_PASSWORD in Render Environment Variables and click Save Changes."
+        )
+    if not password or password != expected_password:
         raise HTTPException(
             status_code=401, 
-            detail="Access Denied: Invalid Admin Security Password. This portal is strictly restricted to the Super Mashala business owner."
+            detail="Access Denied: Invalid Admin Security Password."
         )
 
     session_token = create_admin_session_token(row.get("email") or identifier)
@@ -404,6 +410,36 @@ def admin_login(payload: AdminLogin):
             "role": "admin"
         }
     }
+
+@router.post("/admin/auth/change-password")
+def admin_change_password(
+    payload: AdminChangePassword,
+    admin_user: Dict[str, Any] = Depends(get_current_admin),
+):
+    current_pass = (payload.currentPassword or "").strip()
+    new_pass = (payload.newPassword or "").strip()
+
+    if not new_pass or len(new_pass) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
+
+    admin_email = (admin_user.get("email") or "").lower().strip()
+    with get_db() as conn:
+        cursor = conn.cursor()
+        placeholder = "%s" if db_wrapper.is_postgres else "?"
+        cursor.execute(f"SELECT password FROM admin_allowlist WHERE LOWER(email) = {placeholder}", (admin_email,))
+        row = cursor.fetchone()
+        expected = ((row[0] if row else "") or "").strip() or settings.ADMIN_INITIAL_PASSWORD
+
+        if not expected or current_pass != expected:
+            raise HTTPException(status_code=401, detail="Current admin password is incorrect.")
+
+        cursor.execute(
+            f"UPDATE admin_allowlist SET password = {placeholder} WHERE phone = {placeholder} OR LOWER(email) = {placeholder}",
+            (new_pass, settings.OWNER_PHONE or "9527898176", admin_email),
+        )
+
+    settings.ADMIN_INITIAL_PASSWORD = new_pass
+    return {"success": True, "message": "Admin password updated successfully."}
 
 @router.post("/admin/auth/reset-password")
 def admin_reset_password(payload: AdminResetPassword):

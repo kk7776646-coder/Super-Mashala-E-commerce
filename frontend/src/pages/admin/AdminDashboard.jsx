@@ -45,12 +45,43 @@ export const AdminDashboard = ({ onClose }) => {
     updateProduct, 
     addProduct 
   } = useOrders();
-  const { adminUser, logoutAdmin } = useAuth();
+  const { adminUser, logoutAdmin, changeAdminPassword } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'customers', 'products', 'inventory', 'reports'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'customers', 'products', 'inventory', 'reports', 'security'
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
+
+  // Change password form state
+  const [currAdminPass, setCurrAdminPass] = useState('');
+  const [newAdminPass, setNewAdminPass] = useState('');
+  const [confirmAdminPass, setConfirmAdminPass] = useState('');
+  const [passChangeStatus, setPassChangeStatus] = useState({ type: '', text: '' });
+  const [isChangingPass, setIsChangingPass] = useState(false);
+
+  const handleAdminPasswordUpdate = async (e) => {
+    e.preventDefault();
+    setPassChangeStatus({ type: '', text: '' });
+    if (newAdminPass.length < 6) {
+      setPassChangeStatus({ type: 'error', text: 'New password must be at least 6 characters long.' });
+      return;
+    }
+    if (newAdminPass !== confirmAdminPass) {
+      setPassChangeStatus({ type: 'error', text: 'New passwords do not match.' });
+      return;
+    }
+    setIsChangingPass(true);
+    const res = await changeAdminPassword(currAdminPass, newAdminPass);
+    setIsChangingPass(false);
+    if (res.success) {
+      setPassChangeStatus({ type: 'success', text: res.message });
+      setCurrAdminPass('');
+      setNewAdminPass('');
+      setConfirmAdminPass('');
+    } else {
+      setPassChangeStatus({ type: 'error', text: res.error });
+    }
+  };
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -315,6 +346,18 @@ export const AdminDashboard = ({ onClose }) => {
           >
             <BarChart3 className="w-4 h-4 flex-shrink-0" />
             <span>Revenue &amp; Policy</span>
+          </button>
+
+          <button
+            onClick={() => handleTabChange('security')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'security'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <Lock className="w-4 h-4 flex-shrink-0" />
+            <span>Change Password</span>
           </button>
         </div>
 
@@ -937,6 +980,95 @@ export const AdminDashboard = ({ onClose }) => {
                   <p className="text-[11px] text-emerald-600 font-semibold mt-1">Strict Zero Credit Policy Active</p>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* TAB 7: CHANGE ADMIN PASSWORD */}
+          {activeTab === 'security' && (
+            <div className="max-w-lg space-y-5 animate-fadeIn">
+              <div>
+                <h3 className="font-sans text-lg font-bold text-gray-900">
+                  Change Admin Password
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Update the administrator login password for phone <strong>9527898176</strong> and authorized emails.
+                </p>
+              </div>
+
+              <form onSubmit={handleAdminPasswordUpdate} className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+                {passChangeStatus.text && (
+                  <div className={`p-3 rounded-xl border text-xs font-medium ${
+                    passChangeStatus.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}>
+                    {passChangeStatus.text}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Current Password *
+                  </label>
+                  <input
+                    type="password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={currAdminPass}
+                    onChange={(e) => setCurrAdminPass(e.target.value)}
+                    placeholder="Enter current password"
+                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    New Password (min 6 characters) *
+                  </label>
+                  <input
+                    type="password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={newAdminPass}
+                    onChange={(e) => setNewAdminPass(e.target.value)}
+                    placeholder="Enter new password"
+                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Confirm New Password *
+                  </label>
+                  <input
+                    type="password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={confirmAdminPass}
+                    onChange={(e) => setConfirmAdminPass(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isChangingPass}
+                  className="w-full py-3 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isChangingPass ? 'Updating Password...' : 'Save New Admin Password'}
+                </button>
+
+                <p className="text-[11px] text-gray-500 leading-relaxed pt-1">
+                  Note for live Render server: If Render uses SQLite without PostgreSQL (`DATABASE_URL`), also update <code>ADMIN_INITIAL_PASSWORD</code> in Render Environment Variables so the new password persists across server restarts.
+                </p>
+              </form>
             </div>
           )}
 

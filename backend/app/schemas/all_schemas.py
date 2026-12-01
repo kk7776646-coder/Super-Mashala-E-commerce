@@ -39,6 +39,10 @@ class AdminResetPassword(BaseModel):
     otp: str
     newPassword: str
 
+class AdminChangePassword(BaseModel):
+    currentPassword: str
+    newPassword: str
+
 class GoogleAuthPayload(BaseModel):
     credential: Optional[str] = None
     email: Optional[str] = None

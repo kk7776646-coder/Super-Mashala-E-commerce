@@ -487,6 +487,32 @@ export const AuthProvider = ({ children }) => {
     setAdminAuthError(null);
   };
 
+  // 10. Change Admin Password (when logged in)
+  const changeAdminPassword = async (currentPassword, newPassword) => {
+    const cleanCurr = (currentPassword || '').trim();
+    const cleanNew = (newPassword || '').trim();
+    if (!cleanCurr) return { success: false, error: 'Please enter your current password.' };
+    if (!cleanNew || cleanNew.length < 6) {
+      return { success: false, error: 'New password must be at least 6 characters long.' };
+    }
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
+      const res = await fetch(`${API_BASE}/api/admin/auth/change-password`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ currentPassword: cleanCurr, newPassword: cleanNew }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.detail || 'Failed to update admin password.' };
+      }
+      return { success: true, message: data.message || 'Admin password updated successfully.' };
+    } catch {
+      return { success: false, error: 'Unable to reach server. Please try again.' };
+    }
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -508,6 +534,7 @@ export const AuthProvider = ({ children }) => {
       logoutCustomer,
       logoutAdmin,
       resetAdminPasswordWithOtp,
+      changeAdminPassword,
       updateProfile,
     }}>
       {children}
