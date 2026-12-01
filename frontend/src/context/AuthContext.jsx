@@ -54,7 +54,7 @@ export const AuthProvider = ({ children }) => {
       fullName: fullName,
       shopName: shopName,
       mobileNumber: meta.phone || meta.mobile_number || sbUser.phone || '',
-      deliveryAddress: meta.delivery_address || 'ulhasnager-05, Thane, Mumbai, pin code 421005',
+      deliveryAddress: meta.delivery_address || 'Ulhasnagar-05, Thane, Mumbai, Pin Code 421005',
       city: meta.city || 'Thane, Mumbai',
       areaLocality: meta.area_locality || 'Ulhasnagar-05',
       role: 'customer',

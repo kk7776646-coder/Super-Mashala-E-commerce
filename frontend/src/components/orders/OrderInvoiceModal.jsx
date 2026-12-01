@@ -107,7 +107,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
                 <BrandLogo variant="invoice" size="lg" />
                 <p className="text-xs text-gray-600 pt-1 font-medium leading-snug">
                   Wholesale Spices &amp; Dry Fruits Distribution<br />
-                  ulhasnager-05, Thane, Mumbai, Maharashtra, pin code 421005<br />
+                  Ulhasnagar-05, Thane, Mumbai, Maharashtra, Pin Code 421005<br />
                   Wholesale Helpline: <strong>+91 9527898176</strong>
                 </p>
               </div>
@@ -151,7 +151,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
                   Delivery Destination:
                 </span>
                 <p className="text-gray-800 leading-snug font-medium">
-                  {order.deliveryAddress || 'ulhasnager-05, Thane, Mumbai, Maharashtra, pin code 421005'}
+                  {order.deliveryAddress || 'Ulhasnagar-05, Thane, Mumbai, Maharashtra, Pin Code 421005'}
                 </p>
                 <p className="text-gray-600 text-[11px] mt-1">
                   Supply: Direct Owner Local Delivery

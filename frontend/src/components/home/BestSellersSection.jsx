@@ -141,7 +141,7 @@ export const BestSellersSection = ({
               <Sparkles className="w-3.5 h-3.5 text-brand-gold" />
               <span>Official Wholesale Packet Catalogue</span>
             </div>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-brand-primary">
+            <h2 className="font-sans text-3xl sm:text-4xl font-bold text-brand-primary">
               Wholesale Spices &amp; Dry Fruits
             </h2>
             <p className="text-xs text-brand-muted mt-1">
@@ -244,7 +244,7 @@ export const BestSellersSection = ({
               <Sparkles className="w-8 h-8" />
             </div>
             <div className="space-y-1">
-              <h3 className="font-serif text-2xl font-bold text-brand-secondary">
+              <h3 className="font-sans text-2xl font-bold text-brand-secondary">
                 Dry Fruits Wholesale Catalogue
               </h3>
               <p className="text-xs text-brand-muted leading-relaxed max-w-md mx-auto">
@@ -291,7 +291,7 @@ export const BestSellersSection = ({
           </div>
         ) : (
           <div className="text-center py-16 bg-brand-card rounded-2xl border border-dashed border-brand-border p-8 shadow-card">
-            <p className="font-serif text-xl font-bold text-brand-secondary">No products matched your search.</p>
+            <p className="font-sans text-xl font-bold text-brand-secondary">No products matched your search.</p>
             <p className="text-xs text-brand-muted mt-1">
               Try searching for Rai, Garam Masala, Jira, Elaichi, or clear your filters.
             </p>

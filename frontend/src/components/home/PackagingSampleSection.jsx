@@ -70,7 +70,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
             <span>Real Wholesale Packaging</span>
           </div>
 
-          <h2 className="font-serif text-3xl sm:text-4xl font-bold text-brand-secondary mb-3">
+          <h2 className="font-sans text-3xl sm:text-4xl font-bold text-brand-secondary mb-3">
             How Your Order Is Packed
           </h2>
 
@@ -113,7 +113,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
               <span className="text-xs font-bold text-brand-gold-dark uppercase tracking-wider">
                 Direct Packager Standard
               </span>
-              <h3 className="font-serif text-2xl font-bold text-brand-secondary leading-snug">
+              <h3 className="font-sans text-2xl font-bold text-brand-secondary leading-snug">
                 Clean, Counter-Ready Packaging for Retail Grocery Stores
               </h3>
               <p className="text-xs sm:text-sm text-brand-text/85 leading-relaxed">

@@ -15,7 +15,7 @@
   }
 
   h1, h2, h3, h4, .font-heading {
-    @apply font-serif tracking-tight;
+    @apply font-sans tracking-tight;
   }
 
   button:focus-visible,
@@ -23,7 +23,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #C6A45C;
+    outline: 2px solid #C49A48;
     outline-offset: 2px;
   }
 }
@@ -85,14 +85,14 @@ html.lenis body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #F8F5EC;
+  background: #FAF5EB;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C6A45C;
+  background: #C49A48;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9E7D3B;
+  background: #9A7428;
 }
 
 /* Print Styles for Wholesale Invoices */

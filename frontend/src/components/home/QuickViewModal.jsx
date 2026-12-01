@@ -108,7 +108,7 @@ export const QuickViewModal = ({ product, onClose, onBuyNow, onRequireAuth }) =>
                 {product.categoryName || 'Spices'}
               </span>
 
-              <h3 className="font-serif text-2xl font-bold text-brand-secondary">
+              <h3 className="font-sans text-2xl font-bold text-brand-secondary">
                 {product.name}
               </h3>
 

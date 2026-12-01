@@ -78,7 +78,7 @@ export const BrandStorySection = ({ onShopNow }) => {
                 <span className="text-xs uppercase font-bold tracking-widest text-brand-gold block mb-1">
                   Local Packaging Craft
                 </span>
-                <p className="font-serif text-lg font-bold">
+                <p className="font-sans text-lg font-bold">
                   &ldquo;From whole raw harvest to sealed shelf-ready packets.&rdquo;
                 </p>
                 <p className="text-xs text-brand-cream/75 mt-1">
@@ -88,7 +88,7 @@ export const BrandStorySection = ({ onShopNow }) => {
             </div>
 
             <div className="absolute -bottom-6 -right-6 hidden sm:block bg-brand-card p-4 rounded-2xl border border-brand-gold/50 shadow-card max-w-[200px]">
-              <p className="font-serif text-2xl font-bold text-brand-primary">100%</p>
+              <p className="font-sans text-2xl font-bold text-brand-primary">100%</p>
               <p className="text-xs font-semibold text-brand-secondary">Authentic Ingredients</p>
               <p className="text-[10px] text-brand-muted">No added starch or synthetic color</p>
             </div>
@@ -101,7 +101,7 @@ export const BrandStorySection = ({ onShopNow }) => {
                 <HeartHandshake className="w-4 h-4 text-brand-gold" />
                 <span>Our Roots &amp; Commitment</span>
               </div>
-              <h2 className="font-serif text-3xl sm:text-4xl font-bold text-brand-primary leading-tight">
+              <h2 className="font-sans text-3xl sm:text-4xl font-bold text-brand-primary leading-tight">
                 Authentic Spices, Personally Prepared for Local Retailers.
               </h2>
             </div>
@@ -150,7 +150,7 @@ export const BrandStorySection = ({ onShopNow }) => {
             <p className="text-xs font-bold uppercase tracking-widest text-brand-gold-dark mb-1">
               Shopkeeper Convenience
             </p>
-            <h3 className="font-serif text-2xl sm:text-3xl font-bold text-brand-secondary">
+            <h3 className="font-sans text-2xl sm:text-3xl font-bold text-brand-secondary">
               Direct Benefits for Your Retail Business
             </h3>
           </div>
@@ -160,7 +160,7 @@ export const BrandStorySection = ({ onShopNow }) => {
               <div className="w-10 h-10 rounded-xl bg-brand-primary/10 text-brand-primary flex items-center justify-center mb-4">
                 <Store className="w-5 h-5" />
               </div>
-              <h4 className="font-serif text-base font-bold text-brand-secondary mb-1.5">
+              <h4 className="font-sans text-base font-bold text-brand-secondary mb-1.5">
                 Easy Online Ordering
               </h4>
               <p className="text-xs text-brand-muted leading-relaxed">
@@ -172,7 +172,7 @@ export const BrandStorySection = ({ onShopNow }) => {
               <div className="w-10 h-10 rounded-xl bg-brand-primary/10 text-brand-primary flex items-center justify-center mb-4">
                 <RefreshCw className="w-5 h-5" />
               </div>
-              <h4 className="font-serif text-base font-bold text-brand-secondary mb-1.5">
+              <h4 className="font-sans text-base font-bold text-brand-secondary mb-1.5">
                 1-Click Repeat Orders
               </h4>
               <p className="text-xs text-brand-muted leading-relaxed">
@@ -184,7 +184,7 @@ export const BrandStorySection = ({ onShopNow }) => {
               <div className="w-10 h-10 rounded-xl bg-brand-primary/10 text-brand-primary flex items-center justify-center mb-4">
                 <IndianRupee className="w-5 h-5" />
               </div>
-              <h4 className="font-serif text-base font-bold text-brand-secondary mb-1.5">
+              <h4 className="font-sans text-base font-bold text-brand-secondary mb-1.5">
                 Transparent Fixed Pricing
               </h4>
               <p className="text-xs text-brand-muted leading-relaxed">
@@ -196,7 +196,7 @@ export const BrandStorySection = ({ onShopNow }) => {
               <div className="w-10 h-10 rounded-xl bg-brand-primary/10 text-brand-primary flex items-center justify-center mb-4">
                 <Truck className="w-5 h-5" />
               </div>
-              <h4 className="font-serif text-base font-bold text-brand-secondary mb-1.5">
+              <h4 className="font-sans text-base font-bold text-brand-secondary mb-1.5">
                 Direct Local Supply
               </h4>
               <p className="text-xs text-brand-muted leading-relaxed">

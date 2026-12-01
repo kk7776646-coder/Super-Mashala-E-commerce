@@ -38,7 +38,7 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
                 <ShoppingBag className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-serif text-lg font-bold text-brand-secondary">
+                <h3 className="font-sans text-lg font-bold text-brand-secondary">
                   Wholesale Cart
                 </h3>
                 <p className="text-[11px] text-brand-muted">
@@ -64,7 +64,7 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
                   <ShoppingBag className="w-8 h-8 stroke-[1.5]" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="font-serif text-base font-bold text-brand-secondary">
+                  <h4 className="font-sans text-base font-bold text-brand-secondary">
                     Sign in to use your cart
                   </h4>
                   <p className="text-xs text-brand-muted max-w-xs">
@@ -88,7 +88,7 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
                   <ShoppingBag className="w-8 h-8 stroke-[1.5]" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="font-serif text-base font-bold text-brand-secondary">
+                  <h4 className="font-sans text-base font-bold text-brand-secondary">
                     Your wholesale cart is empty
                   </h4>
                   <p className="text-xs text-brand-muted max-w-xs">
@@ -160,7 +160,7 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
                           </button>
                         </div>
 
-                        <span className="font-serif font-bold text-xs text-brand-primary">
+                        <span className="font-sans font-bold text-xs text-brand-primary tabular-nums">
                           ₹{Number(item.itemTotal || 0).toFixed(2)}
                         </span>
                       </div>

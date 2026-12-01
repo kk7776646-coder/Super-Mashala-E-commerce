@@ -85,7 +85,7 @@ export const FeatureRibbon = () => {
           <p className="text-xs font-bold uppercase tracking-widest text-brand-gold-dark mb-1">
             The Wholesale Advantage
           </p>
-          <h2 className="font-serif text-2xl sm:text-3xl font-bold text-brand-secondary">
+          <h2 className="font-sans text-2xl sm:text-3xl font-bold text-brand-secondary">
             Why Retailers Choose Super Mashala?
           </h2>
           <div className="w-12 h-0.5 bg-brand-gold mx-auto mt-2" />
@@ -102,7 +102,7 @@ export const FeatureRibbon = () => {
                 <div className="w-12 h-12 rounded-xl bg-brand-cream border border-brand-gold/40 flex items-center justify-center text-brand-primary group-hover:bg-brand-primary group-hover:text-brand-cream transition-colors duration-300 mb-3.5">
                   <Icon className="w-6 h-6 stroke-[1.8]" />
                 </div>
-                <h3 className="font-serif text-sm font-bold text-brand-secondary group-hover:text-brand-primary transition-colors duration-200 mb-1">
+                <h3 className="font-sans text-sm font-bold text-brand-secondary group-hover:text-brand-primary transition-colors duration-200 mb-1">
                   {item.title}
                 </h3>
                 <p className="text-xs text-brand-muted leading-relaxed">

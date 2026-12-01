@@ -52,7 +52,7 @@ export const CategorySection = ({ onSelectCategory, selectedCategory }) => {
           <p className="text-xs font-bold uppercase tracking-widest text-brand-gold-dark mb-1.5">
             Carefully Curated Wholesale Range
           </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-bold text-brand-primary">
+          <h2 className="font-sans text-3xl sm:text-4xl font-bold text-brand-primary">
             Shop by Category
           </h2>
           <div className="w-16 h-0.5 bg-brand-gold mx-auto mt-3" />
@@ -96,7 +96,7 @@ export const CategorySection = ({ onSelectCategory, selectedCategory }) => {
                 {/* Category Name & Count */}
                 <div className="mt-3.5 space-y-0.5">
                   <h3
-                    className={`text-sm sm:text-base font-serif font-bold transition-colors duration-200 ${
+                    className={`text-sm sm:text-base font-sans font-bold transition-colors duration-200 ${
                       isSelected
                         ? 'text-brand-primary underline decoration-brand-gold decoration-2 underline-offset-4'
                         : 'text-brand-text group-hover:text-brand-primary'

@@ -24,7 +24,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
 
           {/* Col 3: Product Categories */}
           <div className="space-y-3">
-            <h4 className="font-serif text-sm font-bold text-brand-gold uppercase tracking-wider">
+            <h4 className="font-sans text-sm font-bold text-brand-gold uppercase tracking-wider">
               Product Categories
             </h4>
             <ul className="space-y-2 text-xs text-brand-cream/80">
@@ -78,7 +78,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
 
           {/* Col 4: Quick Navigation & Discreet Admin Access */}
           <div className="space-y-3">
-            <h4 className="font-serif text-sm font-bold text-brand-gold uppercase tracking-wider">
+            <h4 className="font-sans text-sm font-bold text-brand-gold uppercase tracking-wider">
               Quick Links
             </h4>
             <ul className="space-y-2 text-xs text-brand-cream/80">
@@ -134,7 +134,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
 
           {/* Col 5: Wholesale Contact */}
           <div className="space-y-3">
-            <h4 className="font-serif text-sm font-bold text-brand-gold uppercase tracking-wider">
+            <h4 className="font-sans text-sm font-bold text-brand-gold uppercase tracking-wider">
               Shopkeeper Helpdesk
             </h4>
             <ul className="space-y-2.5 text-xs text-brand-cream/80">
@@ -148,7 +148,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
                 <MapPin className="w-4 h-4 text-brand-gold flex-shrink-0 mt-0.5" />
                 <span>
                   Wholesale Packaging Center,<br />
-                  ulhasnager-05, Thane, Mumbai, Maharashtra, pin code 421005
+                  Ulhasnagar-05, Thane, Mumbai, Maharashtra, Pin Code 421005
                 </span>
               </li>
               <li className="flex items-center gap-2">

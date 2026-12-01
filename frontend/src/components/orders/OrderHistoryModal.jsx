@@ -75,7 +75,7 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
               <Clock className="w-4 h-4" />
               <span>Store Ledger</span>
             </div>
-            <h3 className="font-serif text-2xl font-bold text-brand-cream">
+            <h3 className="font-sans text-2xl font-bold text-brand-cream">
               My Wholesale Orders
             </h3>
             <p className="text-xs text-brand-cream/80 mt-0.5">
