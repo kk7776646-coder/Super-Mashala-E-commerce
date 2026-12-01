@@ -196,7 +196,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
             className="fixed inset-0 bg-gray-900/45 backdrop-blur-xs transition-opacity" 
           />
 
-          <div className="relative bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-10 my-4 sm:my-8 animate-fadeIn">
+          <div className="relative bg-white w-full max-w-2xl rounded-2xl shadow-modal border border-gray-200 overflow-hidden z-10 my-4 sm:my-8 animate-fadeIn">
           
           {/* Minimal White Control Bar */}
           <div className="bg-white px-4 sm:px-6 py-3.5 border-b border-gray-100 flex items-center justify-between">
@@ -236,7 +236,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
           {/* 1. UPI PAYMENT SCREEN (AUTOMATIC LIVE STATUS POLLING) */}
           {/* ========================================================= */}
           {checkoutStep === 'upi_payment' && activeOrder && (
-            <div className="p-4 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto bg-white">
+            <div data-lenis-prevent className="p-4 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto bg-white">
               
               {/* Payment Status Indicator Banner */}
               <div className={`p-3.5 rounded-xl border flex items-center gap-3 transition-all ${
@@ -473,7 +473,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
           {/* 3. CHECKOUT DETAILS FORM */}
           {/* ========================================================= */}
           {checkoutStep === 'form' && (
-            <div className="p-4 sm:p-6 max-h-[75vh] overflow-y-auto space-y-6">
+            <div data-lenis-prevent className="p-4 sm:p-6 max-h-[75vh] overflow-y-auto space-y-6">
               
               {/* Step 1: Customer & Delivery Details */}
               <div className="bg-brand-surface p-4 rounded-xl border border-brand-border space-y-3">

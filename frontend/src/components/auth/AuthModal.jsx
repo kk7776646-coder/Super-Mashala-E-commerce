@@ -236,7 +236,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
         className="fixed inset-0 bg-gray-900/45 backdrop-blur-xs transition-opacity"
       />
 
-      <div className="relative bg-white w-full max-w-md rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-10 my-8 animate-fadeIn">
+      <div data-lenis-prevent className="relative bg-white w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-gray-200 z-10 my-4 animate-fadeIn">
         {/* Clean Minimal White Header */}
         <div className="bg-white px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
           <h3 className="text-xl font-bold text-gray-900 tracking-tight">

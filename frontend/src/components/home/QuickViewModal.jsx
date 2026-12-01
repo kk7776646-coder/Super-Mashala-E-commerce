@@ -41,7 +41,7 @@ export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
         className="fixed inset-0 bg-brand-secondary/70 backdrop-blur-xs transition-opacity" 
       />
 
-      <div className="relative bg-brand-card w-full max-w-2xl rounded-2xl shadow-2xl border border-brand-border overflow-hidden z-10 my-8">
+      <div className="relative bg-brand-card w-full max-w-2xl rounded-2xl shadow-modal border border-brand-border overflow-hidden z-10 my-8 animate-fadeIn">
         
         {/* Header */}
         <div className="bg-brand-secondary text-brand-cream p-4 sm:p-5 flex items-center justify-between">
@@ -51,15 +51,16 @@ export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-full text-brand-cream/70 hover:text-brand-cream hover:bg-brand-cream/10 transition-colors"
+            className="p-1.5 rounded-full text-brand-cream/70 hover:text-brand-cream hover:bg-brand-cream/10 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[75vh] overflow-y-auto">
+        <div data-lenis-prevent className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[75vh] overflow-y-auto">
           
           {/* Image */}
           <div className="space-y-3">
@@ -177,9 +178,10 @@ export const QuickViewModal = ({ product, onClose, onBuyNow }) => {
               </button>
 
               <button
+                type="button"
                 onClick={handleBuyNow}
                 disabled={isOutOfStock}
-                className="flex-1 py-3 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-3 bg-brand-primary hover:bg-brand-primary-light hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl transition-all duration-200 shadow-button flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>Buy Now (₹{(price * quantity).toFixed(2)})</span>
               </button>

@@ -27,7 +27,7 @@ export const CartDrawer = ({ onProceedToCheckout }) => {
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-brand-card shadow-2xl flex flex-col justify-between border-l border-brand-border">
+        <div className="w-screen max-w-md bg-brand-card shadow-modal flex flex-col justify-between border-l border-brand-border animate-fadeIn">
           
           {/* Header */}
           <div className="p-4 sm:p-5 border-b border-brand-border bg-brand-cream/80 flex items-center justify-between">
@@ -55,7 +55,7 @@ export const CartDrawer = ({ onProceedToCheckout }) => {
           </div>
 
           {/* Cart Items List */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+          <div data-lenis-prevent className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
             {cart.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-brand-surface flex items-center justify-center text-brand-gold">
@@ -203,11 +203,12 @@ export const CartDrawer = ({ onProceedToCheckout }) => {
 
               {/* Checkout Action */}
               <button
+                type="button"
                 onClick={() => {
                   setIsCartOpen(false);
                   onProceedToCheckout();
                 }}
-                className="w-full py-3.5 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl shadow-premium border border-brand-gold/40 flex items-center justify-center gap-2 group transition-all"
+                className="w-full py-3.5 bg-brand-primary hover:bg-brand-primary-light hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] text-brand-cream text-xs font-bold uppercase tracking-wider rounded-xl shadow-button border border-brand-gold/40 flex items-center justify-center gap-2 group transition-all duration-200 cursor-pointer"
               >
                 <span>Proceed to Checkout</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform text-brand-gold" />

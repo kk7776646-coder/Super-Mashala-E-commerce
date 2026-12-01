@@ -62,7 +62,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs">
-      <div className="relative bg-white text-gray-900 w-full max-w-3xl max-h-[92dvh] rounded-2xl shadow-2xl border border-gray-300 flex flex-col overflow-hidden">
+      <div className="relative bg-white text-gray-900 w-full max-w-3xl max-h-[92dvh] rounded-2xl shadow-modal border border-gray-300 flex flex-col overflow-hidden animate-fadeIn">
         {/* Pinned Top Toolbar (Always visible at 100% zoom & mobile) */}
         <div className="flex-shrink-0 bg-brand-surface border-b border-brand-border/80 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-brand-secondary uppercase tracking-wider flex items-center gap-1.5">
@@ -94,7 +94,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
         </div>
 
         {/* Scrollable Invoice Document Wrapper */}
-        <div className="flex-1 overflow-y-auto bg-white">
+        <div data-lenis-prevent className="flex-1 overflow-y-auto bg-white">
           <div
             id="invoice-document"
             ref={invoiceRef}

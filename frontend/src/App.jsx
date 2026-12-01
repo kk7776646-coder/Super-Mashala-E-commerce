@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Lenis from 'lenis';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { OrderProvider } from './context/OrderContext';
-import { CartProvider } from './context/CartContext';
+import { CartProvider, useCart } from './context/CartContext';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { Toast } from './components/common/Toast';
@@ -21,12 +24,16 @@ import { QuickViewModal } from './components/home/QuickViewModal';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { ChevronUp } from 'lucide-react';
 
+gsap.registerPlugin(ScrollTrigger);
+
 function SuperMashalaApp() {
   const { user, adminUser, authError, isPasswordRecovery } = useAuth();
+  const { isCartOpen } = useCart();
   const [activeSection, setActiveSection] = useState('home');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  
+  const [isScrolled, setIsScrolled] = useState(false);
+
   // Modals state
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
@@ -35,6 +42,8 @@ function SuperMashalaApp() {
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
+
+  const lenisRef = useRef(null);
 
   // Open auth modal automatically if OAuth returned an error or user clicked password recovery email link
   useEffect(() => {
@@ -54,7 +63,7 @@ function SuperMashalaApp() {
     }
   }, [user]);
 
-  const handleBuyNow = (product, qty = 1) => {
+  const handleBuyNow = () => {
     setQuickViewProduct(null);
     if (!user) {
       sessionStorage.setItem('pending_checkout', 'true');
@@ -64,103 +73,153 @@ function SuperMashalaApp() {
     }
   };
 
-  const isAnyModalOpen = isAuthOpen || isAdminLoginOpen || isAdminDashboardOpen || isCheckoutOpen || isOrdersOpen || Boolean(quickViewProduct);
+  const isAnyModalOpen =
+    isAuthOpen ||
+    isAdminLoginOpen ||
+    isAdminDashboardOpen ||
+    isCheckoutOpen ||
+    isOrdersOpen ||
+    Boolean(quickViewProduct);
+  const isAnyOverlayOpen = isAnyModalOpen || isCartOpen;
 
-  // Lock body & document scroll when any full modal or admin dashboard is open
+  // Initialize Lenis smooth scrolling synchronized with GSAP ScrollTrigger
   useEffect(() => {
-    if (isAnyModalOpen) {
-      const scrollY = window.scrollY;
-      const prevPosition = document.body.style.position;
-      const prevTop = document.body.style.top;
-      const prevWidth = document.body.style.width;
-      const prevOverflow = document.body.style.overflow;
-      const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      document.body.style.position = 'fixed';
-      document.body.style.top = `-${scrollY}px`;
-      document.body.style.width = '100%';
-      document.body.style.overflow = 'hidden';
+    if (prefersReducedMotion) {
+      return undefined;
+    }
+
+    const lenis = new Lenis({
+      duration: 1.0,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      syncTouch: false,
+      wheelMultiplier: 0.95,
+    });
+
+    lenisRef.current = lenis;
+
+    const onLenisScroll = () => {
+      ScrollTrigger.update();
+    };
+    lenis.on('scroll', onLenisScroll);
+
+    const onTicker = (time) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(onTicker);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(onTicker);
+      lenis.off('scroll', onLenisScroll);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
+  // Pause Lenis & background scroll cleanly when any modal, drawer, or dashboard opens
+  useEffect(() => {
+    const lenis = lenisRef.current;
+    if (isAnyOverlayOpen) {
+      lenis?.stop();
+      const prevHtmlOverflow = document.documentElement.style.overflow;
+      const prevBodyOverflow = document.body.style.overflow;
       document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
 
       return () => {
-        document.body.style.position = prevPosition;
-        document.body.style.top = prevTop;
-        document.body.style.width = prevWidth;
-        document.body.style.overflow = prevOverflow;
         document.documentElement.style.overflow = prevHtmlOverflow;
-        window.scrollTo(0, scrollY);
+        document.body.style.overflow = prevBodyOverflow;
+        lenisRef.current?.start();
       };
     }
-  }, [isAnyModalOpen]);
+  }, [isAnyOverlayOpen]);
 
-  // Scroll tracking & Scroll-Spy for active navigation button
+  // Unified scroll-spy & sticky header state (compatible with Lenis and reduced motion)
   useEffect(() => {
     let ticking = false;
 
-    const handleScroll = () => {
-      if (isAnyModalOpen) return;
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          if (isAnyModalOpen) {
-            ticking = false;
-            return;
-          }
-          const scrollY = window.scrollY;
-          setShowBackToTop(scrollY > 400);
+    const updateScrollUi = () => {
+      if (isAnyOverlayOpen) return;
+      const scrollY = window.scrollY;
+      setIsScrolled(scrollY > 12);
+      setShowBackToTop(scrollY > 400);
 
-          const docHeight = document.documentElement.scrollHeight;
-          const windowHeight = window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight;
+      const windowHeight = window.innerHeight;
 
-          // Reached or near the bottom of the page -> Contact
-          if (windowHeight + scrollY >= docHeight - 120) {
-            setActiveSection('contact');
-            ticking = false;
-            return;
-          }
+      if (windowHeight + scrollY >= docHeight - 120) {
+        setActiveSection('contact');
+        return;
+      }
 
-          // Top of the page -> Home
-          if (scrollY < 200) {
-            setActiveSection('home');
-            ticking = false;
-            return;
-          }
+      if (scrollY < 200) {
+        setActiveSection('home');
+        return;
+      }
 
-          // Check sections by position relative to header check-line
-          const viewportCheckLine = 150; // Below header line
+      const viewportCheckLine = 150;
+      const contactEl = document.getElementById('contact-section');
+      const storyEl = document.getElementById('story-section');
+      const productsEl = document.getElementById('products-section');
 
-          const contactEl = document.getElementById('contact-section');
-          const storyEl = document.getElementById('story-section');
-          const productsEl = document.getElementById('products-section');
-
-          if (contactEl && contactEl.getBoundingClientRect().top <= viewportCheckLine) {
-            setActiveSection('contact');
-          } else if (storyEl && storyEl.getBoundingClientRect().top <= viewportCheckLine) {
-            setActiveSection('story');
-          } else if (productsEl && productsEl.getBoundingClientRect().top <= viewportCheckLine) {
-            if (selectedCategory === 'cat_masala_powder') {
-              setActiveSection('masala');
-            } else if (selectedCategory === 'cat_dry_fruits') {
-              setActiveSection('dry-fruits');
-            } else {
-              setActiveSection('products');
-            }
-          } else {
-            setActiveSection('home');
-          }
-
-          ticking = false;
-        });
-        ticking = true;
+      if (contactEl && contactEl.getBoundingClientRect().top <= viewportCheckLine) {
+        setActiveSection('contact');
+      } else if (storyEl && storyEl.getBoundingClientRect().top <= viewportCheckLine) {
+        setActiveSection('story');
+      } else if (productsEl && productsEl.getBoundingClientRect().top <= viewportCheckLine) {
+        if (selectedCategory === 'cat_masala_powder') {
+          setActiveSection('masala');
+        } else if (selectedCategory === 'cat_dry_fruits') {
+          setActiveSection('dry-fruits');
+        } else {
+          setActiveSection('products');
+        }
+      } else {
+        setActiveSection('home');
       }
     };
 
+    const handleScroll = () => {
+      if (isAnyOverlayOpen || ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        updateScrollUi();
+        ticking = false;
+      });
+    };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
+    updateScrollUi();
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [selectedCategory]);
+  }, [selectedCategory, isAnyOverlayOpen]);
+
+  const scrollToTarget = useCallback((target) => {
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(target, {
+        offset: target === 0 ? 0 : -80,
+        duration: 0.9,
+      });
+      return;
+    }
+
+    if (target === 0) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const el = typeof target === 'string' ? document.querySelector(target) : target;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, []);
 
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTarget(0);
   };
 
   const handleNavigate = (sectionId) => {
@@ -170,59 +229,50 @@ function SuperMashalaApp() {
       setSelectedCategory(null);
     } else if (sectionId === 'products') {
       setSelectedCategory(null);
-      const el = document.getElementById('products-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      scrollToTarget('#products-section');
     } else if (sectionId === 'masala') {
       setSelectedCategory('cat_masala_powder');
-      const el = document.getElementById('products-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      scrollToTarget('#products-section');
     } else if (sectionId === 'dry-fruits') {
       setSelectedCategory('cat_dry_fruits');
-      const el = document.getElementById('products-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      scrollToTarget('#products-section');
     } else if (sectionId === 'story') {
-      const el = document.getElementById('story-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      scrollToTarget('#story-section');
     } else if (sectionId === 'contact') {
-      const el = document.getElementById('contact-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      scrollToTarget('#contact-section');
     }
   };
 
   const handleCategorySelect = (catId) => {
     setSelectedCategory(catId);
-    const el = document.getElementById('products-section');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    scrollToTarget('#products-section');
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-brand-cream text-brand-text font-sans antialiased selection:bg-brand-gold/30">
-      
-      {/* Sticky Navbar (Single horizontal line for links, zero wrapping) */}
+      {/* Sticky Navbar */}
       <Navbar
         onNavigate={handleNavigate}
         activeSection={activeSection}
+        isScrolled={isScrolled}
         onOpenAuth={() => setIsAuthOpen(true)}
         onOpenOrders={() => setIsOrdersOpen(true)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
 
-      {/* 3. Main Content */}
+      {/* Main Content */}
       <main className="flex-1">
-        {/* Hero Section */}
         <HeroSection
           onShopNow={() => handleNavigate('products')}
           onExploreProducts={() => handleNavigate('products')}
         />
 
-        {/* Shop By Category Section */}
         <CategorySection
           onSelectCategory={handleCategorySelect}
           selectedCategory={selectedCategory}
         />
 
-        {/* Best Selling Products Catalog */}
         <BestSellersSection
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
@@ -231,21 +281,17 @@ function SuperMashalaApp() {
           onBuyNow={handleBuyNow}
         />
 
-        {/* Why Choose Super Mashala Feature Ribbon */}
         <FeatureRibbon />
 
-        {/* Dedicated "How Your Order Is Packed" Section */}
         <PackagingSampleSection
           onShopNow={() => handleNavigate('products')}
         />
 
-        {/* Authentic Brand Story & Customer Benefits */}
         <BrandStorySection
           onShopNow={() => handleNavigate('products')}
         />
       </main>
 
-      {/* 4. Footer with Discreet Admin Login Link */}
       <Footer
         onNavigate={handleNavigate}
         onOpenAdminLogin={() => {
@@ -257,7 +303,6 @@ function SuperMashalaApp() {
         }}
       />
 
-      {/* 5. Modals & Drawers */}
       <CartDrawer
         onProceedToCheckout={() => {
           if (!user) {
@@ -290,7 +335,6 @@ function SuperMashalaApp() {
         }}
       />
 
-      {/* Separate Secure Admin Login Modal */}
       <AdminLoginModal
         isOpen={isAdminLoginOpen}
         onClose={() => setIsAdminLoginOpen(false)}
@@ -312,30 +356,25 @@ function SuperMashalaApp() {
         onBuyNow={handleBuyNow}
       />
 
-      {/* Protected Admin Dashboard */}
       {isAdminDashboardOpen && adminUser && (
         <AdminDashboard
           onClose={() => setIsAdminDashboardOpen(false)}
         />
       )}
 
-      {/* Official WhatsApp Floating Button in Bottom-Left Corner */}
       <WhatsAppButton />
 
-      {/* Back to Top Button in Bottom-Right Corner (Only visible on main storefront when scrolled, never inside modals) */}
-      {!isAnyModalOpen && showBackToTop && (
+      {!isAnyOverlayOpen && showBackToTop && (
         <button
           onClick={scrollToTop}
-          className="fixed bottom-6 right-6 z-30 p-3 rounded-full bg-brand-primary text-brand-cream border border-brand-gold shadow-premium hover:bg-brand-primary-light transition-all hover:scale-110 active:scale-95"
+          className="fixed bottom-6 right-6 z-30 p-3 rounded-full bg-brand-primary text-brand-cream border border-brand-gold/70 shadow-dropdown hover:bg-brand-primary-light hover:-translate-y-0.5 transition-all duration-200 active:scale-95 cursor-pointer"
           aria-label="Back to top"
         >
           <ChevronUp className="w-5 h-5" />
         </button>
       )}
 
-      {/* Shopping Toast Notification */}
       <Toast />
-
     </div>
   );
 }

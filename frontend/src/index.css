@@ -5,16 +5,45 @@
 @layer base {
   html {
     overscroll-behavior-y: none;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-brand-cream text-brand-text font-sans antialiased selection:bg-brand-gold/30 selection:text-brand-secondary;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-heading {
     @apply font-serif tracking-tight;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #C6A45C;
+    outline-offset: 2px;
+  }
+}
+
+/* Lenis smooth scrolling compatibility */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
 }
 
 /* Highly readable price typography for e-commerce rates */
@@ -24,20 +53,46 @@
   letter-spacing: 0 !important;
 }
 
+/* Restrained UI entrance transitions */
+@keyframes softFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: softFadeIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Respect reduced motion accessibility preference */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #FAF5EB;
+  background: #F8F5EC;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C49A48;
+  background: #C6A45C;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9A7428;
+  background: #9E7D3B;
 }
 
 /* Print Styles for Wholesale Invoices */

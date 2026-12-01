@@ -66,7 +66,7 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
         className="fixed inset-0 bg-brand-secondary/65 backdrop-blur-xs transition-opacity" 
       />
 
-      <div className="relative bg-brand-card w-full max-w-3xl rounded-2xl shadow-2xl border border-brand-border overflow-hidden z-10 my-8">
+      <div className="relative bg-brand-card w-full max-w-3xl rounded-2xl shadow-modal border border-brand-border overflow-hidden z-10 my-8 animate-fadeIn">
         
         {/* Header */}
         <div className="bg-brand-secondary text-brand-cream p-5 sm:p-6 relative flex items-center justify-between">
@@ -92,7 +92,7 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
         </div>
 
         {/* Orders List Body with Proper Empty State */}
-        <div className="p-4 sm:p-6 max-h-[75vh] overflow-y-auto space-y-4">
+        <div data-lenis-prevent className="p-4 sm:p-6 max-h-[75vh] overflow-y-auto space-y-4">
           {customerOrders.length === 0 ? (
             <div className="text-center py-16 px-4 space-y-4">
               <div className="w-16 h-16 rounded-full bg-brand-surface flex items-center justify-center text-brand-gold mx-auto">

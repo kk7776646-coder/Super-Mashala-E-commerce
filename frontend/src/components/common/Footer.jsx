@@ -1,15 +1,13 @@
 import React from 'react';
-import { Phone, Mail, MapPin, Sparkles, Shield, Heart, Lock } from 'lucide-react';
+import { Phone, Mail, MapPin, Sparkles, Heart, Lock } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
   return (
-    <footer id="contact-section" className="bg-brand-secondary text-brand-cream border-t border-brand-gold/30 pt-16 pb-8 select-none">
+    <footer id="contact-section" className="bg-brand-secondary text-brand-cream border-t border-brand-gold/30 pt-16 pb-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        
         {/* Main Footer Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-10">
-          
           {/* Col 1 & 2: Brand Identity */}
           <div className="lg:col-span-2 space-y-4">
             <BrandLogo variant="footer" size="lg" />
@@ -31,27 +29,47 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
             </h4>
             <ul className="space-y-2 text-xs text-brand-cream/80">
               <li>
-                <button onClick={() => onNavigate('masala')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('masala')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Pure Masala Powder
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('products')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('products')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Whole Spices (Khada Masala)
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('masala')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('masala')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Royal Blended Masala
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('dry-fruits')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('dry-fruits')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Dry Fruits (Badam, Kaju, Pista)
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('products')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('products')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Specialty Pantry Selections
                 </button>
               </li>
@@ -65,31 +83,47 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
             </h4>
             <ul className="space-y-2 text-xs text-brand-cream/80">
               <li>
-                <button onClick={() => onNavigate('home')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('home')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Home
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('products')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('products')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   All Wholesale Products
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('story')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('story')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   About Our Brand
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('contact')} className="hover:text-brand-gold transition-colors">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contact')}
+                  className="hover:text-brand-gold transition-colors duration-200 cursor-pointer"
+                >
                   Customer Support
                 </button>
               </li>
               <li className="pt-2">
-                {/* Discreet Admin Login Link strictly placed in footer for owner only */}
-                <button 
-                  onClick={onOpenAdminLogin} 
-                  className="text-brand-cream/40 hover:text-brand-gold transition-colors flex items-center gap-1.5 text-[11px]"
-                  title="Owner &amp; Admin Only"
+                <button
+                  type="button"
+                  onClick={onOpenAdminLogin}
+                  className="text-brand-cream/45 hover:text-brand-gold transition-colors duration-200 flex items-center gap-1.5 text-[11px] cursor-pointer"
+                  title="Owner & Admin Only"
                 >
                   <Lock className="w-3 h-3 text-brand-gold/60" />
                   <span>Admin Login (Owner Only)</span>
@@ -106,7 +140,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
             <ul className="space-y-2.5 text-xs text-brand-cream/80">
               <li className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-brand-gold flex-shrink-0" />
-                <a href="tel:9527898176" className="hover:text-brand-gold transition-colors font-bold text-brand-cream">
+                <a href="tel:9527898176" className="hover:text-brand-gold transition-colors duration-200 font-bold text-brand-cream">
                   +91 9527898176
                 </a>
               </li>
@@ -121,21 +155,21 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
                 <Mail className="w-4 h-4 text-brand-gold flex-shrink-0" />
                 <span>orders@supermashala.com</span>
               </li>
-              <li className="pt-2 text-[11px] text-brand-cream/60">
+              <li className="pt-2 text-[11px] text-brand-cream/65">
                 Operating Hours: 8:00 AM – 8:00 PM (Mon - Sat)
               </li>
             </ul>
           </div>
-
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 border-t border-brand-border/20 flex flex-col sm:flex-row items-center justify-between text-xs text-brand-cream/60 gap-4">
+        <div className="pt-8 border-t border-brand-border/20 flex flex-col sm:flex-row items-center justify-between text-xs text-brand-cream/65 gap-4">
           <p>© {new Date().getFullYear()} SUPER MASHALA &amp; DRY FRUITS. All rights reserved.</p>
           <div className="flex items-center gap-4">
-            <button 
+            <button
+              type="button"
               onClick={onOpenAdminLogin}
-              className="text-[11px] text-brand-cream/30 hover:text-brand-cream/70 transition-colors"
+              className="text-[11px] text-brand-cream/35 hover:text-brand-cream/75 transition-colors cursor-pointer"
             >
               Management Portal
             </button>
@@ -147,7 +181,6 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
             </p>
           </div>
         </div>
-
       </div>
     </footer>
   );
