@@ -36,21 +36,8 @@ class AdminLogin(BaseModel):
     phone: Optional[str] = None
     password: str = ""
 
-class AdminOtpSend(BaseModel):
-    phone: str
-
-class AdminOtpVerify(BaseModel):
-    phone: str
-    otp: str
-
-class AdminOtpResetPassword(BaseModel):
-    newPassword: str
-
-class AdminRefreshSession(BaseModel):
-    refreshToken: str
-
 class AdminChangePassword(BaseModel):
-    currentPassword: Optional[str] = ""
+    currentPassword: str
     newPassword: str
 
 class GoogleAuthPayload(BaseModel):

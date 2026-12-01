@@ -4,6 +4,7 @@ import re
 import json
 from contextlib import contextmanager
 from ..core.config import settings
+from ..core.security import hash_password
 
 # Determine DB file path for SQLite
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -149,6 +150,7 @@ def init_db():
                 email TEXT PRIMARY KEY,
                 phone TEXT,
                 name TEXT,
+                password_hash TEXT DEFAULT '',
                 authorized_by TEXT DEFAULT 'System Superadmin',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
@@ -318,6 +320,8 @@ def init_db():
             admin_cols = [r[1] for r in c.execute('PRAGMA table_info(admin_allowlist)')]
             if 'phone' not in admin_cols:
                 c.execute('ALTER TABLE admin_allowlist ADD COLUMN phone TEXT')
+            if 'password_hash' not in admin_cols:
+                c.execute("ALTER TABLE admin_allowlist ADD COLUMN password_hash TEXT DEFAULT ''")
             if 'password' in admin_cols:
                 c.execute("UPDATE admin_allowlist SET password = '' WHERE COALESCE(password, '') != ''")
 
@@ -325,20 +329,30 @@ def init_db():
             if 'password_hash' in profile_cols:
                 c.execute("UPDATE profiles SET password_hash = NULL WHERE password_hash IS NOT NULL")
 
-            # Seed admin allowlist (identities only; passwords live strictly in Supabase Auth)
+            # Seed admin allowlist identities; seed initial salted hash ONLY when empty
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             admin_accounts = [
                 ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
                 ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
             ]
+            if settings.ADMIN_BOOTSTRAP_EMAIL and settings.ADMIN_BOOTSTRAP_EMAIL not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
+                admin_accounts.append((settings.ADMIN_BOOTSTRAP_EMAIL, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
+
+            bootstrap_hash = hash_password(settings.ADMIN_BOOTSTRAP_PASSWORD) if settings.ADMIN_BOOTSTRAP_PASSWORD else ""
             for adm_email, adm_phone, adm_name in admin_accounts:
                 c.execute(
                     """
-                    INSERT INTO admin_allowlist (email, phone, name)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(email) DO UPDATE SET phone = excluded.phone, name = excluded.name
+                    INSERT INTO admin_allowlist (email, phone, name, password_hash)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(email) DO UPDATE SET
+                        phone = excluded.phone,
+                        name = excluded.name,
+                        password_hash = CASE
+                            WHEN COALESCE(admin_allowlist.password_hash, '') = '' THEN excluded.password_hash
+                            ELSE admin_allowlist.password_hash
+                        END
                     """,
-                    (adm_email, adm_phone, adm_name),
+                    (adm_email, adm_phone, adm_name, bootstrap_hash),
                 )
 
             # Seed Categories
@@ -365,6 +379,7 @@ def init_db():
                 email VARCHAR(255) PRIMARY KEY,
                 phone VARCHAR(50),
                 name VARCHAR(150),
+                password_hash TEXT DEFAULT '',
                 authorized_by VARCHAR(150) DEFAULT 'System Superadmin',
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
@@ -497,15 +512,37 @@ def init_db():
                 ON CONFLICT (id) DO NOTHING
                 ''', p)
 
-            # Seed admin allowlist (identities only; passwords live strictly in Supabase Auth)
+            c.execute("ALTER TABLE admin_allowlist ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT ''")
+            c.execute("""
+                DO $$ BEGIN
+                    IF EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'admin_allowlist' AND column_name = 'password'
+                    ) THEN
+                        UPDATE admin_allowlist SET password = '' WHERE COALESCE(password, '') != '';
+                    END IF;
+                END $$;
+            """)
+
+            # Seed admin allowlist identities; seed initial salted hash ONLY when empty
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             admin_accounts = [
                 ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
                 ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
             ]
+            if settings.ADMIN_BOOTSTRAP_EMAIL and settings.ADMIN_BOOTSTRAP_EMAIL not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
+                admin_accounts.append((settings.ADMIN_BOOTSTRAP_EMAIL, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
+
+            bootstrap_hash = hash_password(settings.ADMIN_BOOTSTRAP_PASSWORD) if settings.ADMIN_BOOTSTRAP_PASSWORD else ""
             for adm_email, adm_phone, adm_name in admin_accounts:
                 c.execute('''
-                INSERT INTO admin_allowlist (email, phone, name)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, name = EXCLUDED.name
-                ''', (adm_email, adm_phone, adm_name))
+                INSERT INTO admin_allowlist (email, phone, name, password_hash)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (email) DO UPDATE SET
+                    phone = EXCLUDED.phone,
+                    name = EXCLUDED.name,
+                    password_hash = CASE
+                        WHEN COALESCE(admin_allowlist.password_hash, '') = '' THEN EXCLUDED.password_hash
+                        ELSE admin_allowlist.password_hash
+                    END
+                ''', (adm_email, adm_phone, adm_name, bootstrap_hash))

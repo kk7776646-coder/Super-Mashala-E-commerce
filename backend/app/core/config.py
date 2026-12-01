@@ -18,8 +18,15 @@ class Settings:
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "").strip()
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24 * 7)))  # 7 days
     
-    # Business Contacts
-    OWNER_PHONE: str = os.getenv("OWNER_PHONE", "9527898176").strip()
+    # Business Contacts & Initial Admin Bootstrap (never overwrites changed passwords)
+    _RAW_BOOTSTRAP_ID: str = (os.getenv("OWNER_PHONE") or os.getenv("Email_or_Phone_Number") or "").strip()
+    OWNER_PHONE: str = (
+        _RAW_BOOTSTRAP_ID
+        if (_RAW_BOOTSTRAP_ID and "@" not in _RAW_BOOTSTRAP_ID)
+        else os.getenv("OWNER_PHONE", "9527898176").strip()
+    )
+    ADMIN_BOOTSTRAP_EMAIL: str = _RAW_BOOTSTRAP_ID.lower() if "@" in _RAW_BOOTSTRAP_ID else ""
+    ADMIN_BOOTSTRAP_PASSWORD: str = (os.getenv("ADMIN_INITIAL_PASSWORD") or os.getenv("Password") or "").strip()
     UPI_ID: str = os.getenv("UPI_ID", "9527898176@upi")
 
     # Database Settings

@@ -1,3 +1,8 @@
+import base64
+import hashlib
+import hmac
+import json
+import os
 import re
 import time
 from typing import Optional, Any, Dict, Tuple
@@ -16,6 +21,108 @@ _JWKS_CACHE: Dict[str, Any] = {
     "fetched_at": 0.0,
 }
 _JWKS_TTL_SECONDS = 3600
+_PBKDF2_ITERATIONS = 200_000
+
+
+def hash_password(plain_password: str) -> str:
+    """Hash a password with PBKDF2-HMAC-SHA256 and a random 16-byte salt."""
+    salt = os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
+
+
+def verify_password_hash(plain_password: str, stored_hash: str) -> bool:
+    """Verify a plaintext password against a stored PBKDF2-HMAC-SHA256 hash using constant-time compare."""
+    if not plain_password or not stored_hash or not isinstance(stored_hash, str):
+        return False
+    parts = stored_hash.split("$")
+    if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
+        return False
+    try:
+        iterations = int(parts[1])
+        salt = bytes.fromhex(parts[2])
+        expected_dk = bytes.fromhex(parts[3])
+    except ValueError:
+        return False
+    dk = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt, iterations)
+    return hmac.compare_digest(dk, expected_dk)
+
+
+def _password_version_tag(stored_hash: str) -> str:
+    if not stored_hash:
+        return ""
+    return hashlib.sha256(stored_hash.encode("utf-8")).hexdigest()[:12]
+
+
+def create_admin_session_token(
+    email: str,
+    phone: str,
+    password_hash: str,
+    ttl_seconds: int = 60 * 60 * 24 * 7,
+) -> str:
+    """Create an HMAC-SHA256 signed admin session token bound to the current password hash."""
+    exp = int(time.time()) + ttl_seconds
+    payload_dict = {
+        "email": (email or "").lower().strip(),
+        "phone": (phone or "").strip(),
+        "role": "admin",
+        "pwv": _password_version_tag(password_hash),
+        "exp": exp,
+    }
+    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload_dict).encode("utf-8")).decode("utf-8").rstrip("=")
+    sig = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        payload_b64.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"adm.{payload_b64}.{sig}"
+
+
+def verify_admin_session_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Verify an HMAC-signed admin session token and validate allowlist + password version."""
+    clean = _strip_bearer(token)
+    parts = clean.split(".")
+    if len(parts) != 3 or parts[0] != "adm":
+        return None
+
+    payload_b64, sig = parts[1], parts[2]
+    expected_sig = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        payload_b64.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        return None
+
+    try:
+        rem = len(payload_b64) % 4
+        padded = payload_b64 + ("=" * (4 - rem) if rem else "")
+        data = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        if int(data.get("exp", 0)) < int(time.time()):
+            return None
+        if data.get("role") != "admin":
+            return None
+    except Exception:
+        return None
+
+    identifier = (data.get("phone") or data.get("email") or "").strip()
+    allowlist_entry = get_admin_allowlist_entry(identifier, include_hash=True)
+    if not allowlist_entry:
+        return None
+
+    current_pwv = _password_version_tag(allowlist_entry.get("password_hash") or "")
+    if not current_pwv or not hmac.compare_digest(data.get("pwv", ""), current_pwv):
+        return None
+
+    return {
+        "id": allowlist_entry["email"],
+        "sub": allowlist_entry["email"],
+        "email": allowlist_entry["email"],
+        "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
+        "name": allowlist_entry["name"],
+        "role": "admin",
+        "access_token": clean,
+    }
 
 
 def _get_supabase_jwks(force_refresh: bool = False) -> Optional[Dict[str, Any]]:
@@ -410,7 +517,7 @@ def verify_supabase_token(token: str) -> Optional[Dict[str, Any]]:
     3. Falls back to validating via Supabase Auth endpoint /auth/v1/user.
     """
     clean_token = _strip_bearer(token)
-    if not clean_token:
+    if not clean_token or clean_token.startswith("adm."):
         return None
 
     try:
@@ -474,7 +581,7 @@ def verify_supabase_token(token: str) -> Optional[Dict[str, Any]]:
     return supabase_get_user(clean_token)
 
 
-def get_admin_allowlist_entry(identifier: str) -> Optional[Dict[str, Any]]:
+def get_admin_allowlist_entry(identifier: str, include_hash: bool = False) -> Optional[Dict[str, Any]]:
     """Verify server-side whether an email or normalized phone belongs to an authorized admin."""
     clean = (identifier or "").strip().lower()
     if not clean:
@@ -487,7 +594,7 @@ def get_admin_allowlist_entry(identifier: str) -> Optional[Dict[str, Any]]:
         cursor = conn.cursor()
         if "@" in clean:
             cursor.execute(
-                f"SELECT email, phone, name FROM admin_allowlist "
+                f"SELECT email, phone, name, COALESCE(password_hash, '') AS password_hash FROM admin_allowlist "
                 f"WHERE LOWER(email) = {placeholder} "
                 f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
                 (clean,),
@@ -499,7 +606,7 @@ def get_admin_allowlist_entry(identifier: str) -> Optional[Dict[str, Any]]:
             e164_phone, national_digits = norm
             no_plus = e164_phone.lstrip("+")
             cursor.execute(
-                f"SELECT email, phone, name FROM admin_allowlist "
+                f"SELECT email, phone, name, COALESCE(password_hash, '') AS password_hash FROM admin_allowlist "
                 f"WHERE REPLACE(COALESCE(phone, ''), '+', '') IN ({placeholder}, {placeholder}) "
                 f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
                 (no_plus, national_digits),
@@ -510,35 +617,27 @@ def get_admin_allowlist_entry(identifier: str) -> Optional[Dict[str, Any]]:
         if isinstance(row, dict):
             stored_phone = (row.get("phone") or "").strip()
             norm_stored = normalize_phone_number(stored_phone)
-            return {
+            res = {
                 "email": (row.get("email") or "").lower().strip(),
                 "phone": norm_stored[0] if norm_stored else stored_phone,
                 "national_phone": norm_stored[1] if norm_stored else stored_phone,
                 "name": row.get("name") or "Super Mashala Admin",
             }
+            if include_hash:
+                res["password_hash"] = (row.get("password_hash") or "").strip()
+            return res
+
         stored_phone = (row[1] or "").strip()
         norm_stored = normalize_phone_number(stored_phone)
-        return {
+        res = {
             "email": (row[0] or "").lower().strip(),
             "phone": norm_stored[0] if norm_stored else stored_phone,
             "national_phone": norm_stored[1] if norm_stored else stored_phone,
             "name": row[2] or "Super Mashala Admin",
         }
-
-
-def _resolve_verified_admin_allowlist(claims: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Resolve admin allowlist strictly from Supabase-verified email or verified top-level phone."""
-    verified_email = (claims.get("email") or "").lower().strip()
-    verified_phone = (claims.get("verified_phone") or "").strip()
-    if verified_phone:
-        entry = get_admin_allowlist_entry(verified_phone)
-        if entry:
-            return entry
-    if verified_email:
-        entry = get_admin_allowlist_entry(verified_email)
-        if entry:
-            return entry
-    return None
+        if include_hash:
+            res["password_hash"] = (row[3] or "").strip()
+        return res
 
 
 async def get_current_user(
@@ -581,23 +680,7 @@ async def get_optional_admin(
     )
     if not candidate:
         return None
-
-    claims = verify_supabase_token(candidate)
-    if not claims or (not claims.get("email") and not claims.get("verified_phone")):
-        return None
-
-    allowlist_entry = _resolve_verified_admin_allowlist(claims)
-    if not allowlist_entry:
-        return None
-
-    return {
-        **claims,
-        "email": claims.get("email") or allowlist_entry["email"],
-        "phone": claims.get("verified_phone") or allowlist_entry["phone"] or settings.OWNER_PHONE,
-        "name": allowlist_entry["name"],
-        "role": "admin",
-        "access_token": candidate,
-    }
+    return verify_admin_session_token(candidate)
 
 
 async def get_current_admin(
@@ -613,25 +696,18 @@ async def get_current_admin(
             detail="Administrator authentication required.",
         )
 
-    claims = verify_supabase_token(candidate)
-    if not claims or (not claims.get("email") and not claims.get("verified_phone")):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired administrator session. Please sign in again.",
-        )
+    admin_data = verify_admin_session_token(candidate)
+    if admin_data:
+        return admin_data
 
-    allowlist_entry = _resolve_verified_admin_allowlist(claims)
-    if not allowlist_entry:
+    # Distinguish a valid customer token from an invalid/expired admin token
+    if verify_supabase_token(candidate):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access Denied: Administrator privileges required.",
         )
 
-    return {
-        **claims,
-        "email": claims.get("email") or allowlist_entry["email"],
-        "phone": claims.get("verified_phone") or allowlist_entry["phone"] or settings.OWNER_PHONE,
-        "name": allowlist_entry["name"],
-        "role": "admin",
-        "access_token": candidate,
-    }
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired administrator session. Please sign in again.",
+    )

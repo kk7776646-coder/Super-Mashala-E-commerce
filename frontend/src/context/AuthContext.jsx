@@ -228,39 +228,6 @@ export const AuthProvider = ({ children }) => {
     }
   }, [adminUser]);
 
-  // Proactively refresh admin Supabase access token before expiry
-  useEffect(() => {
-    if (!adminUser?.refreshToken || !adminUser?.expiresAt) return undefined;
-    const msUntilRefresh = Math.max(0, adminUser.expiresAt * 1000 - Date.now() - 120000);
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/admin/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: adminUser.refreshToken }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && data.accessToken) {
-            setAdminUser((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    sessionToken: data.accessToken,
-                    refreshToken: data.refreshToken || prev.refreshToken,
-                    expiresAt: data.expiresAt || prev.expiresAt,
-                  }
-                : prev
-            );
-          }
-        }
-      } catch {
-        // non-fatal
-      }
-    }, msUntilRefresh);
-    return () => clearTimeout(timer);
-  }, [adminUser?.refreshToken, adminUser?.expiresAt]);
-
   // 1. Customer Email & Password Login
   const login = async (email, password) => {
     setAuthError(null);
@@ -574,14 +541,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 9. Admin Login with Phone + Supabase Password
+  // 9. Admin Login with Registered Phone + Password
   const loginAdminWithPhone = async (phone, password) => {
     setAdminAuthError(null);
     const cleanPhone = (phone || '').trim();
     const cleanPass = (password || '').trim();
 
     if (!cleanPhone || !cleanPass) {
-      const msg = 'Please enter your registered administrator phone number and password.';
+      const msg = 'Please enter your registered phone number and password.';
       setAdminAuthError(msg);
       return { success: false, error: msg };
     }
@@ -605,11 +572,8 @@ export const AuthProvider = ({ children }) => {
           name: data.admin.name || 'Md Anwar (Business Owner)',
           role: 'admin',
           avatarUrl: data.admin.avatarUrl || '',
-          providers: data.admin.providers || ['phone'],
-          hasPassword: data.admin.hasPassword !== false,
-          sessionToken: data.sessionToken || data.accessToken,
-          refreshToken: data.refreshToken || '',
-          expiresAt: data.expiresAt || null,
+          hasPassword: true,
+          sessionToken: data.sessionToken,
           authenticatedAt: new Date().toISOString(),
         });
         return { success: true };
@@ -625,7 +589,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // 10. Fetch live Admin session capabilities (e.g. hasPassword)
+  // 10. Fetch live Admin session capabilities
   const fetchAdminSessionInfo = useCallback(async () => {
     if (!adminUser?.sessionToken) return;
     try {
@@ -643,112 +607,29 @@ export const AuthProvider = ({ children }) => {
                   email: data.admin.email || prev.email,
                   phone: data.admin.phone || prev.phone,
                   name: data.admin.name || prev.name,
-                  avatarUrl: data.admin.avatarUrl || prev.avatarUrl || '',
-                  providers: data.admin.providers || prev.providers,
-                  hasPassword: Boolean(data.admin.hasPassword),
+                  hasPassword: true,
                 }
               : prev
           );
         }
+      } else if (res.status === 401 || res.status === 403) {
+        setAdminUser(null);
       }
     } catch {
       // non-fatal
     }
   }, [adminUser?.sessionToken]);
 
-  // 11. Forgot Password Step 1: Send SMS OTP to Authorized Admin Phone
-  const sendAdminResetOtp = async (phone) => {
-    setAdminAuthError(null);
-    const cleanPhone = (phone || '').trim();
-    if (!cleanPhone) {
-      return { success: false, error: 'Please enter your administrator phone number.' };
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/admin/auth/otp/send`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: cleanPhone }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.detail || 'Unable to send SMS OTP.' };
-      }
-      return {
-        success: true,
-        cooldownSeconds: data.cooldownSeconds || 60,
-        message: data.message,
-      };
-    } catch {
-      return { success: false, error: 'SMS OTP service is unavailable.' };
-    }
-  };
-
-  // 12. Forgot Password Step 2: Verify 6-digit SMS OTP via Backend / Supabase Auth
-  const verifyAdminResetOtp = async (phone, otp) => {
-    setAdminAuthError(null);
-    const cleanPhone = (phone || '').trim();
-    const cleanOtp = (otp || '').replace(/\D/g, '');
-    if (!cleanPhone || cleanOtp.length !== 6) {
-      return { success: false, error: 'Please enter your phone number and 6-digit OTP code.' };
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/admin/auth/otp/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: cleanPhone, otp: cleanOtp }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.detail || 'Invalid or expired OTP code.' };
-      }
-      return {
-        success: true,
-        resetToken: data.resetToken || data.accessToken,
-        message: data.message,
-      };
-    } catch {
-      return { success: false, error: 'OTP verification service is unavailable.' };
-    }
-  };
-
-  // 13. Forgot Password Step 3: Set New Admin Password with Verified Recovery Token
-  const resetAdminPasswordWithOtpToken = async (resetToken, newPassword) => {
-    const cleanNew = (newPassword || '').trim();
-    if (!resetToken) {
-      return { success: false, error: 'Verification session expired. Please request a new OTP.' };
-    }
-    if (!cleanNew || cleanNew.length < 6) {
-      return { success: false, error: 'New password must be at least 6 characters long.' };
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/admin/auth/otp/reset-password`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Admin-Token': resetToken,
-        },
-        body: JSON.stringify({ newPassword: cleanNew }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.detail || 'Could not update password.' };
-      }
-      return { success: true, message: data.message || 'Password updated successfully.' };
-    } catch {
-      return { success: false, error: 'Unable to update password. Please try again.' };
-    }
-  };
-
   const logoutAdmin = async () => {
     setAdminUser(null);
     setAdminAuthError(null);
   };
 
-  // 14. Authenticated Admin Change Password (Admin Dashboard Security)
+  // 11. Authenticated Admin Change Password (Admin Dashboard Security)
   const changeAdminPassword = async (currentPassword, newPassword) => {
     const cleanCurr = (currentPassword || '').trim();
     const cleanNew = (newPassword || '').trim();
-    if (adminUser?.hasPassword !== false && !cleanCurr) {
+    if (!cleanCurr) {
       return { success: false, error: 'Please enter your current password.' };
     }
     if (!cleanNew || cleanNew.length < 6) {
@@ -773,9 +654,7 @@ export const AuthProvider = ({ children }) => {
           ? {
               ...prev,
               hasPassword: true,
-              sessionToken: data.accessToken || prev.sessionToken,
-              refreshToken: data.refreshToken || prev.refreshToken,
-              expiresAt: data.expiresAt || prev.expiresAt,
+              sessionToken: data.sessionToken || data.accessToken || prev.sessionToken,
             }
           : prev
       );
@@ -802,9 +681,6 @@ export const AuthProvider = ({ children }) => {
       login,
       loginWithGoogle,
       loginAdminWithPhone,
-      sendAdminResetOtp,
-      verifyAdminResetOtp,
-      resetAdminPasswordWithOtpToken,
       register,
       resetPassword,
       updatePassword,
