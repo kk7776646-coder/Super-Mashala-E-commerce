@@ -26,11 +26,13 @@ import {
   Copy,
   Layers,
   Sparkles,
-  Check
+  Check,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 import { useOrders } from '../../context/OrderContext';
 import { useAuth } from '../../context/AuthContext';
-import { BrandLogo } from '../../components/common/BrandLogo';
 import { CATEGORIES } from '../../data/categoriesData';
 import { OrderInvoiceModal } from '../../components/orders/OrderInvoiceModal';
 
@@ -46,6 +48,16 @@ export const AdminDashboard = ({ onClose }) => {
   const { adminUser, logoutAdmin } = useAuth();
 
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'customers', 'products', 'inventory', 'reports'
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsSidebarOpen(false);
+    }
+  };
   
   // Orders filter & search
   const [orderSearch, setOrderSearch] = useState('');
@@ -181,162 +193,188 @@ export const AdminDashboard = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-stone-100 flex flex-col overflow-hidden overscroll-none font-sans select-none sm:select-auto">
+    <div className="fixed inset-0 z-50 bg-stone-100 flex overflow-hidden overscroll-none font-sans select-none sm:select-auto h-[100dvh]">
       
-      {/* Top Admin Header Bar */}
-      <header className="bg-brand-secondary text-brand-cream border-b border-brand-gold/40 px-6 py-3.5 flex items-center justify-between shadow-md flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <BrandLogo variant="icon" size="sm" />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-serif font-bold text-base tracking-wide text-brand-cream">
-                SUPER MASHALA &amp; DRY FRUITS
-              </span>
-              <span className="bg-brand-gold text-brand-secondary text-[10px] font-black uppercase px-2 py-0.5 rounded tracking-wider">
-                Admin Panel
-              </span>
-            </div>
-            <p className="text-[11px] text-brand-cream/80">
-              Wholesale Packet Order &amp; Catalogue Management • Authorized: <strong className="text-brand-gold">{adminUser?.email}</strong>
-            </p>
+      {/* Mobile Drawer Backdrop (Android / iPhone) */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs md:hidden"
+        />
+      )}
+
+      {/* Left Sidebar Navigation (Responsive Drawer on Mobile, Collapsible Rail on Web) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[82vw] bg-white border-r border-gray-200 flex flex-col justify-between p-4 shadow-2xl transform transition-all duration-200 ease-out md:static md:z-auto md:shadow-none md:translate-x-0 md:flex-shrink-0 overflow-y-auto pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] ${
+          isSidebarOpen
+            ? 'translate-x-0 md:w-64'
+            : '-translate-x-full md:w-0 md:p-0 md:border-r-0 md:overflow-hidden md:pointer-events-none'
+        }`}
+      >
+        <div className="space-y-1.5 min-w-[220px]">
+          <div className="flex items-center justify-between px-2 pb-2 md:hidden">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+              Menu
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 cursor-pointer"
+              aria-label="Close sidebar"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
+
+          <button
+            onClick={() => handleTabChange('overview')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'overview'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <LayoutDashboard className="w-4 h-4 flex-shrink-0" />
+            <span>Overview</span>
+          </button>
+
+          <button
+            onClick={() => handleTabChange('orders')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'orders'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <ShoppingBag className="w-4 h-4 flex-shrink-0" />
+              <span>Orders</span>
+            </div>
+            {pendingOrders > 0 && (
+              <span className="bg-brand-gold text-brand-secondary text-[10px] font-black px-2 py-0.5 rounded-full">
+                {pendingOrders}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => handleTabChange('products')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'products'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Package className="w-4 h-4 flex-shrink-0" />
+              <span>Product Catalogue</span>
+            </div>
+            <span className="bg-gray-100 text-gray-600 text-[10px] font-mono px-2 py-0.5 rounded-full">
+              {products.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => handleTabChange('inventory')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'inventory'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Boxes className="w-4 h-4 flex-shrink-0" />
+              <span>Inventory / Stock</span>
+            </div>
+            {lowStockItems.length > 0 && (
+              <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                {lowStockItems.length} Low
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => handleTabChange('customers')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'customers'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <Users className="w-4 h-4 flex-shrink-0" />
+            <span>Retailer Directory</span>
+          </button>
+
+          <button
+            onClick={() => handleTabChange('reports')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'reports'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4 flex-shrink-0" />
+            <span>Revenue &amp; Policy</span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Left Side Bottom: Admin Account & Logout Controls */}
+        <div className="mt-6 pt-4 border-t border-gray-200 space-y-2.5 min-w-[220px]">
+          <div className="bg-gray-50 border border-gray-200 px-3 py-2 rounded-xl text-[11px]">
+            <span className="text-gray-500 block text-[10px] font-semibold uppercase tracking-wider">
+              Signed in as
+            </span>
+            <span className="font-bold text-gray-900 truncate block">
+              {adminUser?.email || adminUser?.phone || 'Administrator'}
+            </span>
+          </div>
+
           <button
+            type="button"
             onClick={() => {
               logoutAdmin();
               onClose();
             }}
-            className="px-3.5 py-1.5 rounded-lg bg-red-700/80 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
-            title="Log out from administration"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" />
             <span>Admin Logout</span>
           </button>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-brand-cream/80 hover:text-brand-cream hover:bg-white/10 transition-colors"
-            aria-label="Close dashboard"
+            className="w-full px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-gray-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
+            <span>Close Dashboard</span>
           </button>
         </div>
-      </header>
+      </aside>
 
       {/* Main Admin Body */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         
-        {/* Left Sidebar Navigation */}
-        <aside className="w-64 bg-white border-r border-gray-200 flex flex-col justify-between p-4 flex-shrink-0">
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-3 block mb-1">
-              Store Control
+        {/* Minimal Control Strip: Sidebar Open / Close Button Only */}
+        <div className="bg-white border-b border-gray-200 px-3 sm:px-5 py-2.5 flex items-center flex-shrink-0 pt-[max(0.625rem,env(safe-area-inset-top))]">
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(prev => !prev)}
+            className="p-2 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-gray-800 transition-colors flex items-center justify-center cursor-pointer active:scale-95"
+            aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+            title={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+          >
+            <span className="md:hidden">
+              {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </span>
-
-            <button
-              onClick={() => setActiveTab('overview')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                activeTab === 'overview'
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              <span>Overview</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('orders')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                activeTab === 'orders'
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <ShoppingBag className="w-4 h-4" />
-                <span>Orders</span>
-              </div>
-              {pendingOrders > 0 && (
-                <span className="bg-brand-gold text-brand-secondary text-[10px] font-black px-2 py-0.5 rounded-full">
-                  {pendingOrders}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('products')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                activeTab === 'products'
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Package className="w-4 h-4" />
-                <span>Product Catalogue</span>
-              </div>
-              <span className="bg-gray-100 text-gray-600 text-[10px] font-mono px-2 py-0.5 rounded-full">
-                {products.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('inventory')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                activeTab === 'inventory'
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Boxes className="w-4 h-4" />
-                <span>Inventory / Stock</span>
-              </div>
-              {lowStockItems.length > 0 && (
-                <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                  {lowStockItems.length} Low
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('customers')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                activeTab === 'customers'
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Retailer Directory</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('reports')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                activeTab === 'reports'
-                  ? 'bg-brand-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Revenue &amp; Policy</span>
-            </button>
-          </div>
-
-          <div className="bg-stone-50 border border-stone-200 p-3 rounded-xl text-[11px] text-stone-600 space-y-1">
-            <span className="font-bold text-brand-secondary block">Business Owner Policy:</span>
-            <p>• Strictly No Udhaar / Credit</p>
-            <p>• Packet-Based Fixed Rates</p>
-            <p>• Direct Local Delivery</p>
-          </div>
-        </aside>
+            <span className="hidden md:inline-flex">
+              {isSidebarOpen ? <PanelLeftClose className="w-5 h-5" /> : <PanelLeftOpen className="w-5 h-5" />}
+            </span>
+          </button>
+        </div>
 
         {/* Right Main Content Pane */}
-        <main className="flex-1 overflow-y-auto overscroll-contain p-6 space-y-6">
+        <main className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
