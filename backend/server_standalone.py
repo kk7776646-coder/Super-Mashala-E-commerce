@@ -45,8 +45,14 @@ def _load_local_env():
 
 _load_local_env()
 
-OWNER_PHONE = os.getenv("OWNER_PHONE", "9527898176").strip()
-ADMIN_INITIAL_PASSWORD = os.getenv("ADMIN_INITIAL_PASSWORD", "").strip()
+_RAW_ADMIN_IDENTIFIER = (os.getenv("OWNER_PHONE") or os.getenv("Email_or_Phone_Number") or "").strip()
+OWNER_PHONE = (
+    _RAW_ADMIN_IDENTIFIER
+    if (_RAW_ADMIN_IDENTIFIER and "@" not in _RAW_ADMIN_IDENTIFIER)
+    else os.getenv("OWNER_PHONE", "9527898176").strip()
+)
+ADMIN_EMAIL_OVERRIDE = _RAW_ADMIN_IDENTIFIER.lower() if "@" in _RAW_ADMIN_IDENTIFIER else ""
+ADMIN_INITIAL_PASSWORD = (os.getenv("ADMIN_INITIAL_PASSWORD") or os.getenv("Password") or "").strip()
 ADMIN_RESET_OTP = os.getenv("ADMIN_RESET_OTP", "").strip()
 
 # Admin allowlist defaults
@@ -266,10 +272,17 @@ def init_db():
 
     # Clean out old previous administrator emails strictly
     c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
-    c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-              ("mdanwar.mashala@gmail.com", OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)", ADMIN_INITIAL_PASSWORD))
-    c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-              ("supermashala.official@gmail.com", OWNER_PHONE or "9527898176", "Super Mashala Official", ADMIN_INITIAL_PASSWORD))
+    admin_accounts = [
+        ("mdanwar.mashala@gmail.com", OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
+        ("supermashala.official@gmail.com", OWNER_PHONE or "9527898176", "Super Mashala Official"),
+    ]
+    if ADMIN_EMAIL_OVERRIDE and ADMIN_EMAIL_OVERRIDE not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
+        admin_accounts.append((ADMIN_EMAIL_OVERRIDE, OWNER_PHONE or "9527898176", "Super Mashala Admin"))
+    for adm_email, adm_phone, adm_name in admin_accounts:
+        c.execute(
+            "INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
+            (adm_email, adm_phone, adm_name, ADMIN_INITIAL_PASSWORD),
+        )
 
     # Seed Categories
     for cat in CATEGORIES_SEED:

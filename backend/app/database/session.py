@@ -322,10 +322,17 @@ def init_db():
 
             # Seed admin allowlist
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
-            c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-                      ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)", settings.ADMIN_INITIAL_PASSWORD))
-            c.execute("INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
-                      ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official", settings.ADMIN_INITIAL_PASSWORD))
+            admin_accounts = [
+                ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
+                ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
+            ]
+            if settings.ADMIN_EMAIL_OVERRIDE and settings.ADMIN_EMAIL_OVERRIDE not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
+                admin_accounts.append((settings.ADMIN_EMAIL_OVERRIDE, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
+            for adm_email, adm_phone, adm_name in admin_accounts:
+                c.execute(
+                    "INSERT OR REPLACE INTO admin_allowlist (email, phone, name, password) VALUES (?, ?, ?, ?)",
+                    (adm_email, adm_phone, adm_name, settings.ADMIN_INITIAL_PASSWORD),
+                )
 
             # Seed Categories
             for cat in CATEGORIES_SEED:
@@ -490,14 +497,15 @@ def init_db():
 
             # Seed admin allowlist
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
-            c.execute('''
-            INSERT INTO admin_allowlist (email, phone, name, password)
-            VALUES (%s, %s, %s, %s)
-            ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, password = EXCLUDED.password
-            ''', ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)", settings.ADMIN_INITIAL_PASSWORD))
-
-            c.execute('''
-            INSERT INTO admin_allowlist (email, phone, name, password)
-            VALUES (%s, %s, %s, %s)
-            ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, password = EXCLUDED.password
-            ''', ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official", settings.ADMIN_INITIAL_PASSWORD))
+            admin_accounts = [
+                ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
+                ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
+            ]
+            if settings.ADMIN_EMAIL_OVERRIDE and settings.ADMIN_EMAIL_OVERRIDE not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
+                admin_accounts.append((settings.ADMIN_EMAIL_OVERRIDE, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
+            for adm_email, adm_phone, adm_name in admin_accounts:
+                c.execute('''
+                INSERT INTO admin_allowlist (email, phone, name, password)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (email) DO UPDATE SET phone = EXCLUDED.phone, password = EXCLUDED.password
+                ''', (adm_email, adm_phone, adm_name, settings.ADMIN_INITIAL_PASSWORD))
