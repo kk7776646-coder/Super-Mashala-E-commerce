@@ -56,7 +56,12 @@ OWNER_PHONE = (
     if (_RAW_BOOTSTRAP_ID and "@" not in _RAW_BOOTSTRAP_ID)
     else os.getenv("OWNER_PHONE", "9527898176").strip()
 )
-ADMIN_BOOTSTRAP_PASSWORD = (os.getenv("ADMIN_INITIAL_PASSWORD") or os.getenv("Password") or "").strip()
+ADMIN_BOOTSTRAP_PASSWORD = (
+    os.getenv("ADMIN_INITIAL_PASSWORD")
+    or os.getenv("Password")
+    or os.getenv("ADMIN_PASSWORD")
+    or ""
+).strip()
 SECRET_KEY = os.getenv("SECRET_KEY", "super_mashala_production_secret_key_2026_secured").strip()
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://qdxfjsalohwmxzglfhzb.supabase.co").strip().rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "sb_publishable_dtxL1pKd9KNH-BuDcIOkRQ_1PUIau7b").strip()

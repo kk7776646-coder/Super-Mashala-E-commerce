@@ -26,7 +26,12 @@ class Settings:
         else os.getenv("OWNER_PHONE", "9527898176").strip()
     )
     ADMIN_BOOTSTRAP_EMAIL: str = _RAW_BOOTSTRAP_ID.lower() if "@" in _RAW_BOOTSTRAP_ID else ""
-    ADMIN_BOOTSTRAP_PASSWORD: str = (os.getenv("ADMIN_INITIAL_PASSWORD") or os.getenv("Password") or "").strip()
+    ADMIN_BOOTSTRAP_PASSWORD: str = (
+        os.getenv("ADMIN_INITIAL_PASSWORD")
+        or os.getenv("Password")
+        or os.getenv("ADMIN_PASSWORD")
+        or ""
+    ).strip()
     UPI_ID: str = os.getenv("UPI_ID", "9527898176@upi")
 
     # Database Settings

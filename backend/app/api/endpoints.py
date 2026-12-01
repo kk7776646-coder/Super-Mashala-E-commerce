@@ -317,6 +317,44 @@ def legacy_admin_google_disabled():
     )
 
 
+def _bootstrap_admin_hash_via_supabase_email(allowlist_entry: Dict[str, Any], password: str) -> str:
+    """When DB hash is empty, verify against allowlisted admin emails in Supabase Auth (Email+Password)."""
+    candidate_emails: List[str] = []
+    if allowlist_entry.get("email"):
+        candidate_emails.append(allowlist_entry["email"].lower().strip())
+
+    e164_phone = (allowlist_entry.get("phone") or "").lstrip("+")
+    phone_digits = allowlist_entry.get("national_phone") or ""
+    if e164_phone and phone_digits:
+        with get_db() as conn:
+            cursor = conn.cursor()
+            placeholder = "%s" if db_wrapper.is_postgres else "?"
+            cursor.execute(
+                f"SELECT email FROM admin_allowlist WHERE REPLACE(COALESCE(phone, ''), '+', '') IN ({placeholder}, {placeholder})",
+                (e164_phone, phone_digits),
+            )
+            for row in cursor.fetchall():
+                em = (row["email"] if isinstance(row, dict) else row[0] or "").lower().strip()
+                if em and em not in candidate_emails:
+                    candidate_emails.append(em)
+
+    for candidate_email in candidate_emails:
+        try:
+            supabase_sign_in_with_password(email=candidate_email, password=password)
+        except HTTPException:
+            continue
+        new_hash = hash_password(password)
+        with get_db() as conn:
+            cursor = conn.cursor()
+            placeholder = "%s" if db_wrapper.is_postgres else "?"
+            cursor.execute(
+                f"UPDATE admin_allowlist SET password_hash = {placeholder} WHERE LOWER(email) IN ({','.join([placeholder] * len(candidate_emails))})",
+                tuple([new_hash] + candidate_emails),
+            )
+        return new_hash
+    return ""
+
+
 @router.post("/admin/auth/login")
 def admin_login(payload: AdminLogin):
     raw_identifier = (payload.phone or payload.identifier or "").strip()
@@ -355,12 +393,15 @@ def admin_login(payload: AdminLogin):
 
     stored_hash = allowlist_entry.get("password_hash") or ""
     if not stored_hash:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin sign-in is temporarily unavailable. Please try again later.",
-        )
-
-    if not verify_password_hash(password, stored_hash):
+        stored_hash = _bootstrap_admin_hash_via_supabase_email(allowlist_entry, password)
+        if not stored_hash:
+            recent_failures.append(now)
+            _ADMIN_LOGIN_FAILURES[lookup_key] = recent_failures
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Admin sign-in is temporarily unavailable. Please try again later.",
+            )
+    elif not verify_password_hash(password, stored_hash):
         recent_failures.append(now)
         _ADMIN_LOGIN_FAILURES[lookup_key] = recent_failures
         raise HTTPException(
