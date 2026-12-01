@@ -12,29 +12,16 @@ export const CategorySection = ({ onSelectCategory, selectedCategory }) => {
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia();
       mm.add('(prefers-reduced-motion: no-preference)', () => {
-        gsap.from('.cat-header-reveal', {
-          y: 14,
-          opacity: 0,
-          duration: 0.55,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.cat-header-reveal',
-            start: 'top 88%',
-            once: true,
-          },
-        });
-
         gsap.from('.cat-card-reveal', {
-          y: 16,
+          y: 10,
           opacity: 0,
-          duration: 0.5,
-          stagger: 0.06,
+          duration: 0.38,
+          stagger: 0.04,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
           scrollTrigger: {
             trigger: '.cat-grid-reveal',
-            start: 'top 86%',
+            start: 'top 92%',
             once: true,
           },
         });

@@ -3,11 +3,6 @@
 @tailwind utilities;
 
 @layer base {
-  html {
-    overscroll-behavior-y: none;
-    overflow-x: clip;
-  }
-
   body {
     @apply bg-brand-cream text-brand-text font-sans antialiased selection:bg-brand-gold/30 selection:text-brand-secondary;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -26,24 +21,6 @@
     outline: 2px solid #C49A48;
     outline-offset: 2px;
   }
-}
-
-/* Lenis smooth scrolling compatibility */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-
-.lenis.lenis-stopped {
-  overflow: hidden;
 }
 
 /* Highly readable price typography for e-commerce rates */
@@ -66,7 +43,7 @@ html.lenis body {
 }
 
 .animate-fadeIn {
-  animation: softFadeIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: softFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Respect reduced motion accessibility preference */

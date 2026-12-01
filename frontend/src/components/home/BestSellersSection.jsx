@@ -1,11 +1,7 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import React, { useState, useMemo } from 'react';
 import { ProductCard } from './ProductCard';
 import { useOrders } from '../../context/OrderContext';
 import { Sparkles, Phone, MessageCircle } from 'lucide-react';
-
-gsap.registerPlugin(ScrollTrigger);
 
 export const BestSellersSection = ({
   selectedCategory,
@@ -17,9 +13,6 @@ export const BestSellersSection = ({
 }) => {
   const { products } = useOrders();
   const [activeTab, setActiveTab] = useState('all');
-  const sectionRef = useRef(null);
-  const gridRef = useRef(null);
-  const hasAnimatedInitialGridRef = useRef(false);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -58,84 +51,11 @@ export const BestSellersSection = ({
     (p) => p.categoryId === 'cat_dry_fruits' || p.category_id === 'cat_dry_fruits'
   ).length;
 
-  // Header scroll entrance once
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      const mm = gsap.matchMedia();
-      mm.add('(prefers-reduced-motion: no-preference)', () => {
-        gsap.from('.products-header-reveal', {
-          y: 14,
-          opacity: 0,
-          duration: 0.5,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.products-header-reveal',
-            start: 'top 90%',
-            once: true,
-          },
-        });
-      });
-    }, sectionRef);
-
-    return () => ctx.revert();
-  }, []);
-
-  // Staggered product card reveal on scroll (and immediate soft reveal on filter switches)
-  useEffect(() => {
-    if (!gridRef.current) return;
-    const cards = gridRef.current.querySelectorAll('.product-card-reveal');
-    if (!cards.length) return;
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) return;
-
-    const ctx = gsap.context(() => {
-      if (!hasAnimatedInitialGridRef.current) {
-        gsap.set(cards, { opacity: 0, y: 14 });
-        ScrollTrigger.batch(cards, {
-          start: 'top 96%',
-          once: true,
-          onEnter: (batch) => {
-            hasAnimatedInitialGridRef.current = true;
-            gsap.to(batch, {
-              opacity: 1,
-              y: 0,
-              duration: 0.45,
-              stagger: 0.045,
-              ease: 'power2.out',
-              clearProps: 'transform,opacity',
-            });
-          },
-        });
-      } else {
-        // Ensure newly filtered/searched cards animate cleanly in without hiding behind scroll triggers
-        gsap.fromTo(
-          cards,
-          { opacity: 0, y: 10 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.3,
-            stagger: 0.03,
-            ease: 'power2.out',
-            clearProps: 'transform,opacity',
-          }
-        );
-      }
-      ScrollTrigger.refresh();
-    }, gridRef);
-
-    return () => ctx.revert();
-  }, [filteredProducts.length, selectedCategory, activeTab]);
-
   return (
-    <section ref={sectionRef} id="products-section" className="py-16 bg-brand-cream">
+    <section id="products-section" className="py-16 bg-brand-cream">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="products-header-reveal flex flex-col md:flex-row md:items-end justify-between mb-8 pb-4 border-b border-brand-border/80 gap-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 pb-4 border-b border-brand-border/80 gap-4">
           <div>
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-brand-gold-dark mb-1">
               <Sparkles className="w-3.5 h-3.5 text-brand-gold" />
@@ -157,7 +77,7 @@ export const BestSellersSection = ({
                 setActiveTab('all');
                 onSelectCategory(null);
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer active:scale-[0.97] ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer active:scale-[0.97] ${
                 activeTab === 'all' && !selectedCategory
                   ? 'bg-brand-primary text-brand-cream shadow-button'
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-primary/50 hover:bg-brand-surface'
@@ -172,7 +92,7 @@ export const BestSellersSection = ({
                 setActiveTab('cat_masala_powder');
                 onSelectCategory('cat_masala_powder');
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer active:scale-[0.97] ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer active:scale-[0.97] ${
                 selectedCategory === 'cat_masala_powder' || activeTab === 'cat_masala_powder'
                   ? 'bg-brand-primary text-brand-cream shadow-button'
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-primary/50 hover:bg-brand-surface'
@@ -187,7 +107,7 @@ export const BestSellersSection = ({
                 setActiveTab('cat_whole_spices');
                 onSelectCategory('cat_whole_spices');
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer active:scale-[0.97] ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer active:scale-[0.97] ${
                 selectedCategory === 'cat_whole_spices' || activeTab === 'cat_whole_spices'
                   ? 'bg-brand-primary text-brand-cream shadow-button'
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-primary/50 hover:bg-brand-surface'
@@ -202,7 +122,7 @@ export const BestSellersSection = ({
                 setActiveTab('cat_premium_spices');
                 onSelectCategory('cat_premium_spices');
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer active:scale-[0.97] ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer active:scale-[0.97] ${
                 selectedCategory === 'cat_premium_spices' || activeTab === 'cat_premium_spices'
                   ? 'bg-brand-primary text-brand-cream shadow-button'
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-primary/50 hover:bg-brand-surface'
@@ -217,7 +137,7 @@ export const BestSellersSection = ({
                 setActiveTab('cat_dry_fruits');
                 onSelectCategory('cat_dry_fruits');
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer active:scale-[0.97] ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer active:scale-[0.97] ${
                 selectedCategory === 'cat_dry_fruits' || activeTab === 'cat_dry_fruits'
                   ? 'bg-brand-primary text-brand-cream shadow-button'
                   : 'bg-brand-card text-brand-text border border-brand-border hover:border-brand-primary/50 hover:bg-brand-surface'
@@ -259,14 +179,14 @@ export const BestSellersSection = ({
                 href="https://wa.me/919527898176?text=Hello%20Super%20Mashala%2C%20I%20want%20to%20inquire%20about%20wholesale%20dry%20fruits."
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-5 py-2.5 bg-[#25D366] text-white text-xs font-bold rounded-xl flex items-center gap-2 hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all duration-200 shadow-button active:scale-[0.98]"
+                className="px-5 py-2.5 bg-[#25D366] text-white text-xs font-bold rounded-xl flex items-center gap-2 hover:bg-[#20ba59] transition-colors duration-200 shadow-button active:scale-[0.98]"
               >
                 <MessageCircle className="w-4 h-4" />
                 <span>WhatsApp 9527898176</span>
               </a>
               <a
                 href="tel:9527898176"
-                className="px-5 py-2.5 bg-brand-primary text-white text-xs font-bold rounded-xl flex items-center gap-2 hover:bg-brand-primary-light hover:-translate-y-0.5 transition-all duration-200 shadow-button active:scale-[0.98]"
+                className="px-5 py-2.5 bg-brand-primary text-white text-xs font-bold rounded-xl flex items-center gap-2 hover:bg-brand-primary-light transition-colors duration-200 shadow-button active:scale-[0.98]"
               >
                 <Phone className="w-4 h-4" />
                 <span>Call 9527898176</span>
@@ -274,12 +194,9 @@ export const BestSellersSection = ({
             </div>
           </div>
         ) : filteredProducts.length > 0 ? (
-          <div
-            ref={gridRef}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7"
-          >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7">
             {filteredProducts.map((product) => (
-              <div key={product.id} className="product-card-reveal h-full">
+              <div key={product.id} className="h-full">
                 <ProductCard
                   product={product}
                   onQuickView={onQuickView}
@@ -301,7 +218,7 @@ export const BestSellersSection = ({
                 setActiveTab('all');
                 onSelectCategory(null);
               }}
-              className="mt-4 px-4 py-2 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold rounded-lg transition-all duration-200 shadow-button active:scale-[0.98] cursor-pointer"
+              className="mt-4 px-4 py-2 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold rounded-lg transition-colors duration-200 shadow-button active:scale-[0.98] cursor-pointer"
             >
               Reset Filters
             </button>

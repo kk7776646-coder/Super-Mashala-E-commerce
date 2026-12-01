@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShoppingBag,
   Search,
@@ -25,7 +25,6 @@ const NAV_ITEMS = [
 export const Navbar = ({
   onNavigate,
   activeSection,
-  isScrolled = false,
   onOpenAuth,
   onOpenOrders,
   onSearchChange,
@@ -36,6 +35,28 @@ export const Navbar = ({
   const { orders } = useOrders();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSearchInput, setShowSearchInput] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  // Lightweight sticky header threshold check without re-rendering page root
+  useEffect(() => {
+    let rafId = null;
+    const check = () => {
+      rafId = null;
+      const scrolled = window.scrollY > 12;
+      setIsScrolled((prev) => (prev === scrolled ? prev : scrolled));
+    };
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(check);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    check();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const customerOrdersCount = user
     ? orders.filter(
@@ -52,10 +73,10 @@ export const Navbar = ({
 
   return (
     <header
-      className={`sticky top-0 z-40 backdrop-blur-md border-b transition-[background-color,border-color,box-shadow] duration-300 ${
+      className={`sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-200 ${
         isScrolled
-          ? 'bg-brand-cream/95 border-brand-border shadow-header'
-          : 'bg-brand-cream/90 border-brand-border/60 shadow-none'
+          ? 'bg-brand-cream/[0.98] border-brand-border shadow-header'
+          : 'bg-brand-cream border-brand-border/60 shadow-none'
       }`}
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">

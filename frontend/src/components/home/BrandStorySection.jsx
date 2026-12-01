@@ -13,43 +13,16 @@ export const BrandStorySection = ({ onShopNow }) => {
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia();
       mm.add('(prefers-reduced-motion: no-preference)', () => {
-        gsap.from('.story-media-reveal', {
-          y: 16,
+        gsap.from('.story-media-reveal, .story-text-col', {
+          y: 12,
           opacity: 0,
-          duration: 0.6,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.story-media-reveal',
-            start: 'top 85%',
-            once: true,
-          },
-        });
-
-        gsap.from('.story-text-reveal', {
-          y: 14,
-          opacity: 0,
-          duration: 0.55,
-          stagger: 0.08,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.story-text-col',
-            start: 'top 85%',
-            once: true,
-          },
-        });
-
-        gsap.from('.benefit-card-reveal', {
-          y: 14,
-          opacity: 0,
-          duration: 0.45,
+          duration: 0.42,
           stagger: 0.06,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
           scrollTrigger: {
-            trigger: '.benefits-grid-reveal',
-            start: 'top 88%',
+            trigger: sectionRef.current,
+            start: 'top 90%',
             once: true,
           },
         });

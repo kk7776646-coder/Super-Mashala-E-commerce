@@ -1,70 +1,15 @@
-import React, { useEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import React from 'react';
 import { Package, CheckCircle2, Phone } from 'lucide-react';
-
-gsap.registerPlugin(ScrollTrigger);
 
 /**
  * Super Mashala & Dry Fruits — "How Your Order Is Packed" Section
  */
 export const PackagingSampleSection = ({ onShopNow }) => {
-  const sectionRef = useRef(null);
-
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      const mm = gsap.matchMedia();
-      mm.add('(prefers-reduced-motion: no-preference)', () => {
-        gsap.from('.pack-header-reveal', {
-          y: 14,
-          opacity: 0,
-          duration: 0.5,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.pack-header-reveal',
-            start: 'top 88%',
-            once: true,
-          },
-        });
-
-        gsap.from('.pack-media-reveal', {
-          y: 18,
-          opacity: 0,
-          duration: 0.6,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.pack-media-reveal',
-            start: 'top 85%',
-            once: true,
-          },
-        });
-
-        gsap.from('.pack-detail-reveal', {
-          y: 14,
-          opacity: 0,
-          duration: 0.5,
-          stagger: 0.08,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: '.pack-detail-grid',
-            start: 'top 86%',
-            once: true,
-          },
-        });
-      });
-    }, sectionRef);
-
-    return () => ctx.revert();
-  }, []);
-
   return (
-    <section ref={sectionRef} className="py-16 sm:py-20 bg-brand-surface/65 border-b border-brand-border/70">
+    <section className="py-16 sm:py-20 bg-brand-surface/65 border-b border-brand-border/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="pack-header-reveal text-center max-w-2xl mx-auto mb-12 sm:mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-gold/15 text-brand-secondary text-xs font-bold uppercase tracking-wider mb-3">
             <Package className="w-3.5 h-3.5 text-brand-gold-dark" />
             <span>Real Wholesale Packaging</span>
@@ -82,8 +27,8 @@ export const PackagingSampleSection = ({ onShopNow }) => {
         {/* Main Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center max-w-6xl mx-auto">
           {/* Left Column: Sample Packaging Photograph */}
-          <div className="pack-media-reveal lg:col-span-6 flex justify-center">
-            <div className="relative group bg-brand-card p-4 sm:p-5 rounded-3xl border border-brand-border shadow-card hover:shadow-card-hover transition-shadow duration-300 w-full max-w-xl">
+          <div className="lg:col-span-6 flex justify-center">
+            <div className="relative group bg-brand-card p-4 sm:p-5 rounded-3xl border border-brand-border shadow-card hover:shadow-card-hover transition-shadow duration-200 w-full max-w-xl">
               <div className="absolute top-7 left-7 z-10 bg-brand-primary text-brand-cream text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md shadow-button">
                 Authentic Sample
               </div>
@@ -92,7 +37,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
                 <img
                   src="/assets/products/packaging/sample.png"
                   alt="Super Mashala Actual Product Packaging Sample"
-                  className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                  className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
                 />
               </div>
 
@@ -108,8 +53,8 @@ export const PackagingSampleSection = ({ onShopNow }) => {
           </div>
 
           {/* Right Column: Packaging Details & Verification */}
-          <div className="pack-detail-grid lg:col-span-6 space-y-6">
-            <div className="pack-detail-reveal space-y-2">
+          <div className="lg:col-span-6 space-y-6">
+            <div className="space-y-2">
               <span className="text-xs font-bold text-brand-gold-dark uppercase tracking-wider">
                 Direct Packager Standard
               </span>
@@ -121,7 +66,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
               </p>
             </div>
 
-            <div className="pack-detail-reveal grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
               <div className="bg-brand-card p-4 rounded-xl border border-brand-border/80 shadow-card space-y-1.5">
                 <div className="flex items-center gap-2 text-brand-primary font-bold text-xs">
                   <CheckCircle2 className="w-4 h-4 text-brand-gold-dark flex-shrink-0" />
@@ -163,7 +108,7 @@ export const PackagingSampleSection = ({ onShopNow }) => {
               </div>
             </div>
 
-            <div className="pack-detail-reveal bg-brand-primary/5 border border-brand-gold/40 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="bg-brand-primary/5 border border-brand-gold/40 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-brand-primary text-brand-cream flex items-center justify-center flex-shrink-0">
                   <Phone className="w-4 h-4" />

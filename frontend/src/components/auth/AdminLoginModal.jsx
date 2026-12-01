@@ -127,7 +127,7 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
         className="fixed inset-0 bg-gray-900/45 backdrop-blur-xs transition-opacity"
       />
 
-      <div data-lenis-prevent className="relative bg-white w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-gray-200 z-10 my-4 animate-fadeIn">
+      <div className="relative bg-white w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-gray-200 z-10 my-4 animate-fadeIn">
         {/* Clean Minimal White Header */}
         <div className="bg-white px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
           <h3 className="text-xl font-bold text-gray-900 tracking-tight">

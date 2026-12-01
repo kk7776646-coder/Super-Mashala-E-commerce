@@ -94,7 +94,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
         </div>
 
         {/* Scrollable Invoice Document Wrapper */}
-        <div data-lenis-prevent className="flex-1 overflow-y-auto bg-white">
+        <div className="flex-1 overflow-y-auto bg-white">
           <div
             id="invoice-document"
             ref={invoiceRef}

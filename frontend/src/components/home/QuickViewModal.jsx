@@ -76,7 +76,7 @@ export const QuickViewModal = ({ product, onClose, onBuyNow, onRequireAuth }) =>
         </div>
 
         {/* Modal Body */}
-        <div data-lenis-prevent className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[75vh] overflow-y-auto">
+        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[75vh] overflow-y-auto">
           
           {/* Image */}
           <div className="space-y-3">

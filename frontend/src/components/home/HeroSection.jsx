@@ -1,53 +1,32 @@
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowRight, Sparkles, ShieldCheck, Truck, Award, Check } from 'lucide-react';
 import { BRAND_ASSETS } from '../../constants/productImages';
 
-gsap.registerPlugin(ScrollTrigger);
-
 export const HeroSection = ({ onShopNow, onExploreProducts }) => {
   const sectionRef = useRef(null);
-  const bgImgRef = useRef(null);
 
   useEffect(() => {
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia();
-
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         gsap.from('.hero-stagger', {
-          y: 16,
+          y: 10,
           opacity: 0,
-          duration: 0.65,
-          stagger: 0.08,
+          duration: 0.4,
+          stagger: 0.05,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
         });
 
         gsap.from('.hero-showcase', {
-          y: 18,
+          y: 12,
           opacity: 0,
-          duration: 0.7,
-          delay: 0.15,
+          duration: 0.45,
+          delay: 0.08,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
         });
-      });
-
-      // Gentle desktop-only parallax on the hero backdrop
-      mm.add('(min-width: 768px) and (prefers-reduced-motion: no-preference)', () => {
-        if (bgImgRef.current) {
-          gsap.to(bgImgRef.current, {
-            yPercent: 10,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: sectionRef.current,
-              start: 'top top',
-              end: 'bottom top',
-              scrub: true,
-            },
-          });
-        }
       });
     }, sectionRef);
 
@@ -60,13 +39,12 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
       id="home-section"
       className="relative bg-brand-secondary text-brand-cream overflow-hidden"
     >
-      {/* Background spice image with warm botanical forest darkening vignette */}
+      {/* Background spice image with warm darkening vignette */}
       <div className="absolute inset-0 z-0 overflow-hidden">
         <img
-          ref={bgImgRef}
           src={BRAND_ASSETS.heroBanner}
           alt="Authentic Indian Spices & Dry Fruits"
-          className="w-full h-[112%] -top-[6%] relative object-cover object-center opacity-25 will-change-transform"
+          className="w-full h-full object-cover object-center opacity-25"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-brand-secondary via-brand-secondary/90 to-brand-secondary/75" />
         <div className="absolute inset-0 bg-gradient-to-t from-brand-secondary via-transparent to-brand-secondary/40" />
@@ -76,7 +54,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Column: Headline & Value Proposition */}
           <div className="lg:col-span-7 space-y-6 sm:space-y-8 text-center lg:text-left">
-            <div className="hero-stagger inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-gold/15 border border-brand-gold/40 text-brand-gold text-xs font-semibold tracking-wide backdrop-blur-sm">
+            <div className="hero-stagger inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-gold/15 border border-brand-gold/40 text-brand-gold text-xs font-semibold tracking-wide">
               <Sparkles className="w-3.5 h-3.5 text-brand-gold" />
               <span>B2B Direct Wholesale Distribution for Retailers</span>
             </div>
@@ -140,7 +118,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
           {/* Right Column: Visual Product Showcase */}
           <div className="hero-showcase lg:col-span-5 relative flex justify-center">
             <div className="relative w-full max-w-md">
-              <div className="relative rounded-2xl bg-brand-secondary-dark/80 border border-brand-gold/40 p-5 shadow-modal backdrop-blur-md space-y-4">
+              <div className="relative rounded-2xl bg-brand-secondary-dark/85 border border-brand-gold/40 p-5 shadow-modal space-y-4">
                 <div className="flex items-center border-b border-brand-border/20 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-brand-gold" />
@@ -156,7 +134,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
                     alt="Spices and Dry Fruits Assortment"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute bottom-2 left-2 right-2 bg-brand-secondary-dark/90 backdrop-blur-md p-2.5 rounded-lg border border-brand-gold/30 flex items-center justify-between gap-2">
+                  <div className="absolute bottom-2 left-2 right-2 bg-brand-secondary-dark/92 p-2.5 rounded-lg border border-brand-gold/30 flex items-center justify-between gap-2">
                     <div>
                       <p className="text-xs font-bold text-brand-cream">Pure Salem Turmeric &amp; Shahi Blend</p>
                       <p className="text-[10px] text-brand-gold">Stone-Milled • Natural Essential Oils</p>

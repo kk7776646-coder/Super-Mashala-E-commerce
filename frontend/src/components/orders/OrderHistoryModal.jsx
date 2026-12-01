@@ -92,7 +92,7 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
         </div>
 
         {/* Orders List Body with Proper Empty State */}
-        <div data-lenis-prevent className="p-4 sm:p-6 max-h-[75vh] overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-6 max-h-[75vh] overflow-y-auto space-y-4">
           {customerOrders.length === 0 ? (
             <div className="text-center py-16 px-4 space-y-4">
               <div className="w-16 h-16 rounded-full bg-brand-surface flex items-center justify-center text-brand-gold mx-auto">
