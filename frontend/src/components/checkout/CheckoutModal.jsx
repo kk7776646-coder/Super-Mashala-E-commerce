@@ -71,6 +71,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
           if (res && res.paymentStatus === 'PAID') {
             clearInterval(pollingRef.current);
             setPaymentStatus('PAID');
+            clearCart();
             const verifiedOrder = {
               ...activeOrder,
               paymentStatus: 'PAID',
@@ -90,7 +91,7 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
         if (pollingRef.current) clearInterval(pollingRef.current);
       };
     }
-  }, [checkoutStep, activeOrder, paymentStatus, checkPaymentStatus]);
+  }, [checkoutStep, activeOrder, paymentStatus, checkPaymentStatus, clearCart]);
 
   if (!isOpen) return null;
 
@@ -167,14 +168,14 @@ export const CheckoutModal = ({ isOpen, onClose, onOrderPlacedSuccess, onOpenAut
       });
 
       setIsPlacing(false);
-      clearCart();
 
       if (paymentMethod === 'UPI') {
         setActiveOrder(order);
         setPaymentStatus('PENDING');
         setCheckoutStep('upi_payment');
       } else {
-        // Cash on delivery
+        // Cash on delivery — order is completed now
+        clearCart();
         setCompletedOrder(order);
         setCheckoutStep('success');
         triggerConfetti();

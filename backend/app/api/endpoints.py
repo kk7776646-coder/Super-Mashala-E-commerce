@@ -640,6 +640,26 @@ def update_product(
 
     return {"success": True, "message": "Product updated successfully."}
 
+COMPLETED_ORDER_SQL = (
+    "NOT (LOWER(COALESCE(payment_method, '')) = 'upi' "
+    "AND UPPER(COALESCE(payment_status, 'PENDING')) IN ('PENDING', 'FAILED', 'INITIATED'))"
+)
+
+
+def _deduct_order_stock(cursor, order_id: str, placeholder: str) -> None:
+    """Decrement product inventory for all items in an order once completed."""
+    clamp_fn = "GREATEST" if db_wrapper.is_postgres else "MAX"
+    cursor.execute(
+        f"SELECT product_id, COALESCE(packet_quantity, quantity, 1) FROM order_items WHERE order_id = {placeholder}",
+        (order_id,),
+    )
+    for pid, qty in cursor.fetchall():
+        cursor.execute(
+            f"UPDATE products SET stock_quantity = {clamp_fn}(0, stock_quantity - {placeholder}) WHERE id = {placeholder}",
+            (int(qty or 1), pid),
+        )
+
+
 # ----------------------------------------------------
 # 4. WHOLESALE ORDERS ENDPOINTS
 # ----------------------------------------------------
@@ -724,9 +744,8 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
             payload.notes or ""
         ))
 
-        clamp_fn = "GREATEST" if db_wrapper.is_postgres else "MAX"
-
-        # Insert items and deduct stock
+        # Insert items (deduct stock immediately only for non-UPI completed COD orders)
+        is_upi_pending = pay_method.strip().lower() == "upi"
         for itm in payload.items:
             pid = itm.productId or itm.product_id
             qty = int(itm.quantity or itm.packet_quantity or 1)
@@ -764,8 +783,8 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
                 img
             ))
 
-            # Atomically decrement stock (compatible with SQLite and PostgreSQL)
-            cursor.execute(f"UPDATE products SET stock_quantity = {clamp_fn}(0, stock_quantity - {placeholder}) WHERE id = {placeholder}", (qty, pid))
+        if not is_upi_pending:
+            _deduct_order_stock(cursor, order_id, placeholder)
 
         # Initialize invoice record
         inv_id = f"INV-{order_id}"
@@ -801,12 +820,18 @@ def get_orders(
 
         if admin_user:
             if customer_id:
-                cursor.execute(f"SELECT * FROM orders WHERE customer_id = {placeholder} ORDER BY created_at DESC", (customer_id,))
+                cursor.execute(
+                    f"SELECT * FROM orders WHERE customer_id = {placeholder} AND {COMPLETED_ORDER_SQL} ORDER BY created_at DESC",
+                    (customer_id,),
+                )
             else:
-                cursor.execute("SELECT * FROM orders ORDER BY created_at DESC")
+                cursor.execute(f"SELECT * FROM orders WHERE {COMPLETED_ORDER_SQL} ORDER BY created_at DESC")
         else:
             effective_cust_id = current_user.get("id") or current_user.get("sub")
-            cursor.execute(f"SELECT * FROM orders WHERE customer_id = {placeholder} ORDER BY created_at DESC", (effective_cust_id,))
+            cursor.execute(
+                f"SELECT * FROM orders WHERE customer_id = {placeholder} AND {COMPLETED_ORDER_SQL} ORDER BY created_at DESC",
+                (effective_cust_id,),
+            )
 
         rows = [row_to_dict(cursor, r) for r in cursor.fetchall()]
         orders = [_hydrate_order(cursor, od, placeholder) for od in rows]
@@ -1010,6 +1035,7 @@ def verify_payment(
             ON CONFLICT(transaction_id) DO UPDATE SET payment_status = 'PAID', verified_at = CURRENT_TIMESTAMP
             ''', (pay_id, real_order_id, ord_row.get("customer_id"), total_amt, clean_utr, json.dumps(payload.dict())))
 
+        was_paid = (ord_row.get("payment_status") or "").upper() in ("PAID", "COMPLETED")
         cursor.execute(f'''
         UPDATE orders
         SET payment_status = 'PAID',
@@ -1020,6 +1046,9 @@ def verify_payment(
             updated_at = CURRENT_TIMESTAMP
         WHERE id = {placeholder}
         ''', (clean_utr, real_order_id))
+
+        if not was_paid and (ord_row.get("payment_method") or "").strip().lower() == "upi":
+            _deduct_order_stock(cursor, real_order_id, placeholder)
 
     return {
         "success": True,
@@ -1083,7 +1112,15 @@ async def payment_webhook(request: Request):
 
     with get_db() as conn:
         cursor = conn.cursor()
+        cursor.execute(f"SELECT payment_status, payment_method FROM orders WHERE id = {placeholder}", (order_id,))
+        existing_row = row_to_dict(cursor, cursor.fetchone())
+        was_paid = bool(existing_row and (existing_row.get("payment_status") or "").upper() in ("PAID", "COMPLETED"))
+        is_upi = bool(existing_row and (existing_row.get("payment_method") or "").strip().lower() == "upi")
+
         cursor.execute(f"UPDATE orders SET payment_status = {placeholder}, order_status = {placeholder}, transaction_id = COALESCE({placeholder}, transaction_id), payment_verified_at = CURRENT_TIMESTAMP WHERE id = {placeholder}", (target_status, order_stat, txn_id, order_id))
+
+        if target_status == "PAID" and is_upi and not was_paid:
+            _deduct_order_stock(cursor, order_id, placeholder)
 
         if txn_id:
             pay_id = f"pay_wh_{uuid.uuid4().hex[:10]}"
@@ -1131,19 +1168,19 @@ def record_invoice_print(payload: InvoicePrintPayload):
 def get_admin_metrics(admin_user: Dict[str, Any] = Depends(get_current_admin)):
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM orders")
+        cursor.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL}")
         total_orders = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM orders WHERE order_status NOT IN ('Delivered', 'Cancelled')")
+        cursor.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL} AND order_status NOT IN ('Delivered', 'Cancelled')")
         pending_orders = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM orders WHERE order_status = 'Delivered'")
+        cursor.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL} AND order_status = 'Delivered'")
         delivered_orders = cursor.fetchone()[0]
 
         cursor.execute("SELECT SUM(total_amount) FROM orders WHERE payment_status IN ('Completed', 'Paid', 'PAID')")
         total_revenue = cursor.fetchone()[0] or 0.0
 
-        cursor.execute("SELECT COUNT(DISTINCT customer_id) FROM orders")
+        cursor.execute(f"SELECT COUNT(DISTINCT customer_id) FROM orders WHERE {COMPLETED_ORDER_SQL}")
         total_customers = cursor.fetchone()[0]
 
         cursor.execute("SELECT COUNT(*) FROM products WHERE stock_quantity <= 15")

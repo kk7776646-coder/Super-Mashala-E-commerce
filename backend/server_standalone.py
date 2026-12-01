@@ -61,6 +61,16 @@ AUTHORIZED_ADMIN_EMAILS = [
     "supermashala.official@gmail.com"
 ]
 
+COMPLETED_ORDER_SQL = (
+    "NOT (LOWER(COALESCE(payment_method, '')) = 'upi' "
+    "AND UPPER(COALESCE(payment_status, 'PENDING')) IN ('PENDING', 'FAILED', 'INITIATED'))"
+)
+
+def _deduct_standalone_order_stock(cursor, order_id):
+    cursor.execute("SELECT product_id, COALESCE(packet_quantity, quantity, 1) FROM order_items WHERE order_id = ?", (order_id,))
+    for pid, qty in cursor.fetchall():
+        cursor.execute("UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?", (int(qty or 1), pid))
+
 CATEGORIES_SEED = [
     ("cat_masala_powder", "Masala Powder", "masala-powder", "Authentic stone ground spice powders", "/assets/products/masala-powder/garam-masala.png", 1),
     ("cat_whole_spices", "Whole Spices", "whole-spices", "Natural sun-dried whole spices and seeds", "/assets/products/whole-spices/rai.png", 1),
@@ -433,12 +443,12 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(products).encode('utf-8'))
             return
 
-        # 4. Orders endpoint
+        # 4. Orders endpoint (only completed COD or PAID UPI orders)
         if self.path.startswith("/api/orders"):
             conn = sqlite3.connect(DB_FILE)
             conn.row_factory = sqlite3.Row
             c = conn.cursor()
-            c.execute("SELECT * FROM orders ORDER BY created_at DESC")
+            c.execute(f"SELECT * FROM orders WHERE {COMPLETED_ORDER_SQL} ORDER BY created_at DESC")
             rows = c.fetchall()
             orders = []
             for r in rows:
@@ -527,15 +537,15 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/admin/metrics"):
             conn = sqlite3.connect(DB_FILE)
             c = conn.cursor()
-            c.execute("SELECT COUNT(*) FROM orders")
+            c.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL}")
             total_orders = c.fetchone()[0]
-            c.execute("SELECT COUNT(*) FROM orders WHERE order_status NOT IN ('Delivered', 'Cancelled')")
+            c.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL} AND order_status NOT IN ('Delivered', 'Cancelled')")
             pending_orders = c.fetchone()[0]
-            c.execute("SELECT COUNT(*) FROM orders WHERE order_status = 'Delivered'")
+            c.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL} AND order_status = 'Delivered'")
             delivered_orders = c.fetchone()[0]
-            c.execute("SELECT SUM(total_amount) FROM orders WHERE payment_status IN ('Completed', 'Paid')")
+            c.execute("SELECT SUM(total_amount) FROM orders WHERE payment_status IN ('Completed', 'Paid', 'PAID')")
             total_rev = c.fetchone()[0] or 0.0
-            c.execute("SELECT COUNT(DISTINCT customer_id) FROM orders")
+            c.execute(f"SELECT COUNT(DISTINCT customer_id) FROM orders WHERE {COMPLETED_ORDER_SQL}")
             total_cust = c.fetchone()[0]
             c.execute("SELECT COUNT(*) FROM products WHERE stock_quantity <= 15")
             low_stock_count = c.fetchone()[0]
@@ -1017,8 +1027,9 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                     itm.get("image", "")
                 ))
 
-                # Atomically deduct stock from inventory
-                c.execute("UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?", (qty, pid))
+            # Deduct stock immediately only for completed COD orders; UPI deducts on payment confirmation
+            if (pay_method or "").strip().lower() != "upi":
+                _deduct_standalone_order_stock(c, order_id)
 
             # Initialize Invoice
             inv_id = f"INV-{order_id}"
@@ -1124,6 +1135,7 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             ON CONFLICT(transaction_id) DO UPDATE SET payment_status = 'PAID', verified_at = CURRENT_TIMESTAMP
             ''', (pay_id, real_order_id, ord_row["customer_id"], total_amt, clean_utr, json.dumps(data)))
 
+            was_paid = (ord_row["payment_status"] or "").upper() in ("PAID", "COMPLETED")
             # Update order status atomically
             c.execute('''
             UPDATE orders
@@ -1135,6 +1147,9 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
             ''', (clean_utr, real_order_id))
+
+            if not was_paid and (ord_row["payment_method"] or "").strip().lower() == "upi":
+                _deduct_standalone_order_stock(c, real_order_id)
 
             conn.commit()
             conn.close()
@@ -1174,12 +1189,21 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             conn = sqlite3.connect(DB_FILE)
+            conn.row_factory = sqlite3.Row
             c = conn.cursor()
+
+            c.execute("SELECT payment_status, payment_method FROM orders WHERE id = ?", (order_id,))
+            existing_row = c.fetchone()
+            was_paid = bool(existing_row and (existing_row["payment_status"] or "").upper() in ("PAID", "COMPLETED"))
+            is_upi = bool(existing_row and (existing_row["payment_method"] or "").strip().lower() == "upi")
 
             target_status = "PAID" if status in ("PAID", "CAPTURED", "SUCCESS") else "FAILED"
             order_stat = "Confirmed" if target_status == "PAID" else "Payment Pending"
 
             c.execute("UPDATE orders SET payment_status = ?, order_status = ?, transaction_id = COALESCE(?, transaction_id), payment_verified_at = CURRENT_TIMESTAMP WHERE id = ?", (target_status, order_stat, txn_id, order_id))
+
+            if target_status == "PAID" and is_upi and not was_paid:
+                _deduct_standalone_order_stock(c, order_id)
 
             if txn_id:
                 pay_id = f"pay_wh_{uuid.uuid4().hex[:10]}"

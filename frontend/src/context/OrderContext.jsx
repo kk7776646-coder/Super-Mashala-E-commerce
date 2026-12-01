@@ -52,6 +52,15 @@ export const OrderProvider = ({ children }) => {
     }
   }, []);
 
+  const isOrderCompleted = (ord) => {
+    const method = (ord?.paymentMethod || '').toLowerCase();
+    const payStatus = (ord?.paymentStatus || 'PENDING').toUpperCase();
+    if (method === 'upi' && !['PAID', 'COMPLETED'].includes(payStatus)) {
+      return false;
+    }
+    return true;
+  };
+
   // Fetch real orders scoped to authenticated customer or verified admin
   const fetchOrdersFromBackend = useCallback(async () => {
     const token = await getCustomerToken();
@@ -72,8 +81,9 @@ export const OrderProvider = ({ children }) => {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          setOrders(data);
-          localStorage.setItem('sm_orders', JSON.stringify(data));
+          const completedOnly = data.filter(isOrderCompleted);
+          setOrders(completedOnly);
+          localStorage.setItem('sm_orders', JSON.stringify(completedOnly));
         }
       } else if (res.status === 401 && adminToken && !token && logoutAdmin) {
         logoutAdmin();
@@ -171,26 +181,28 @@ export const OrderProvider = ({ children }) => {
       totalAmount: resData.totalAmount ?? newOrder.totalAmount,
     };
 
-    // Refresh products to get updated stock
-    fetchProductsFromBackend();
+    // Only expose order & deduct local stock immediately for completed non-UPI (COD) orders.
+    // UPI orders appear in Order History & Admin Dashboard only once payment is PAID.
+    if ((paymentMethod || '').toLowerCase() !== 'upi') {
+      fetchProductsFromBackend();
 
-    // Update local product inventory immediately
-    setProducts(prevProducts => {
-      return prevProducts.map(prod => {
-        const orderedItem = cartItems.find(ci => ci.productId === prod.id);
-        if (orderedItem) {
-          const updatedStock = Math.max(0, (prod.stock ?? prod.stock_quantity ?? 100) - orderedItem.quantity);
-          return {
-            ...prod,
-            stock: updatedStock,
-            stock_quantity: updatedStock,
-          };
-        }
-        return prod;
+      setProducts(prevProducts => {
+        return prevProducts.map(prod => {
+          const orderedItem = cartItems.find(ci => ci.productId === prod.id);
+          if (orderedItem) {
+            const updatedStock = Math.max(0, (prod.stock ?? prod.stock_quantity ?? 100) - orderedItem.quantity);
+            return {
+              ...prod,
+              stock: updatedStock,
+              stock_quantity: updatedStock,
+            };
+          }
+          return prod;
+        });
       });
-    });
 
-    setOrders(prev => [persistedOrder, ...prev]);
+      setOrders(prev => [persistedOrder, ...prev]);
+    }
     return persistedOrder;
   };
 
@@ -324,18 +336,8 @@ export const OrderProvider = ({ children }) => {
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.paymentStatus === 'PAID') {
-          setOrders(prev => prev.map(ord => {
-            if (ord.id === orderId) {
-              return {
-                ...ord,
-                paymentStatus: 'PAID',
-                status: data.orderStatus || 'Confirmed',
-                transactionId: data.transactionId,
-                paymentVerifiedAt: data.verifiedAt || new Date().toISOString()
-              };
-            }
-            return ord;
-          }));
+          await fetchOrdersFromBackend();
+          fetchProductsFromBackend();
         }
         return data;
       }
