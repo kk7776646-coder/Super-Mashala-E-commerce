@@ -37,7 +37,6 @@ from ..schemas.all_schemas import (
     ProductUpdate,
     OrderCreatePayload,
     OrderUpdateStatus,
-    PaymentVerifyPayload,
     InvoicePrintPayload
 )
 
@@ -386,12 +385,18 @@ def _extract_admin_bearer_token(
 @router.post("/admin/auth/otp/send")
 def admin_send_email_otp(payload: AdminOtpSendPayload):
     """
-    Send a 6-digit Supabase Email OTP only for existing active records in public.admin.
-    Returns a uniform response and enforces cooldown uniformly to prevent email enumeration.
+    Verify active administrator status in public.admin, then send a 6-digit Supabase Email OTP
+    via /auth/v1/otp (create_user=False). Never fakes success if Supabase cannot send the email.
     """
     clean_email = (payload.email or "").strip().lower()
     if not clean_email or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean_email):
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    if not settings.effective_service_role_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin verification service is not configured on this server.",
+        )
 
     now = time.time()
     last_sent = _ADMIN_OTP_LAST_SENT.get(clean_email, 0.0)
@@ -410,17 +415,23 @@ def admin_send_email_otp(payload: AdminOtpSendPayload):
             detail="Too many OTP requests. Please wait a few minutes before trying again.",
         )
 
+    admin_record = supabase_get_admin_record(email=clean_email)
+    if not admin_record or admin_record.get("is_active") is not True or not admin_record.get("auth_user_id"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: This email is not registered as an active shop administrator.",
+        )
+
+    # Actually send via Supabase Auth and propagate any delivery error cleanly
+    supabase_send_email_otp(clean_email)
+
     _ADMIN_OTP_LAST_SENT[clean_email] = now
     history.append(now)
     _ADMIN_OTP_SEND_HISTORY[clean_email] = history
 
-    admin_record = supabase_get_admin_record(email=clean_email)
-    if admin_record and admin_record.get("is_active") is True and admin_record.get("auth_user_id"):
-        supabase_send_email_otp(clean_email)
-
     return {
         "success": True,
-        "message": "If an active administrator account is associated with this email, a 6-digit verification code has been sent.",
+        "message": f"A 6-digit verification code has been sent to {clean_email}.",
         "cooldownSeconds": _ADMIN_OTP_RESEND_COOLDOWN_SECONDS,
         "expiresInSeconds": _ADMIN_OTP_EXPIRES_SECONDS,
     }
@@ -748,14 +759,11 @@ def update_product(
 
     return {"success": True, "message": "Product updated successfully."}
 
-COMPLETED_ORDER_SQL = (
-    "NOT (LOWER(COALESCE(payment_method, '')) = 'upi' "
-    "AND UPPER(COALESCE(payment_status, 'PENDING')) IN ('PENDING', 'FAILED', 'INITIATED'))"
-)
+COMPLETED_ORDER_SQL = "1=1"
 
 
 def _deduct_order_stock(cursor, order_id: str, placeholder: str) -> None:
-    """Decrement product inventory for all items in an order once completed."""
+    """Decrement product inventory for all items in an order."""
     clamp_fn = "GREATEST" if db_wrapper.is_postgres else "MAX"
     cursor.execute(
         f"SELECT product_id, COALESCE(packet_quantity, quantity, 1) FROM order_items WHERE order_id = {placeholder}",
@@ -803,8 +811,14 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
         )
         delivery_fee = 0.0 if subtotal >= 1000.0 else 50.0
         total_amount = subtotal + delivery_fee
-        pay_method = payload.paymentMethod or payload.payment_method or "Cash on Delivery"
-        pay_status = "PENDING"
+        requested_method = (payload.paymentMethod or payload.payment_method or "COD").strip()
+        if requested_method.lower() not in ("cod", "cash on delivery", "cash", ""):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Online payments are not supported. Only Cash on Delivery (COD) orders are accepted.",
+            )
+        pay_method = "COD"
+        pay_status = "pending"
 
         # Strictly derive customer identity from verified token (never trust unverified client input)
         cust_id = current_user.get("id") or current_user.get("sub") or "authenticated_user"
@@ -852,8 +866,7 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
             payload.notes or ""
         ))
 
-        # Insert items (deduct stock immediately only for non-UPI completed COD orders)
-        is_upi_pending = pay_method.strip().lower() == "upi"
+        # Insert items and deduct stock for COD order
         for itm in payload.items:
             pid = itm.productId or itm.product_id
             qty = int(itm.quantity or itm.packet_quantity or 1)
@@ -891,8 +904,7 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
                 img
             ))
 
-        if not is_upi_pending:
-            _deduct_order_stock(cursor, order_id, placeholder)
+        _deduct_order_stock(cursor, order_id, placeholder)
 
         # Initialize invoice record
         inv_id = f"INV-{order_id}"
@@ -907,7 +919,8 @@ def place_order(payload: OrderCreatePayload, current_user: Dict[str, Any] = Depe
         "customerId": cust_id,
         "totalAmount": total_amount,
         "status": "Order Placed",
-        "paymentStatus": "PENDING"
+        "paymentMethod": "COD",
+        "paymentStatus": "pending"
     }
 
 @router.get("/orders")
@@ -993,9 +1006,16 @@ def update_order(
         vals.append(stat)
 
     if payload.payment_status or payload.paymentStatus:
-        pay = payload.payment_status or payload.paymentStatus
+        raw_pay = (payload.payment_status or payload.paymentStatus or "").strip().lower()
+        if raw_pay not in ("pending", "paid"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid payment status. Supported COD statuses are 'pending' and 'paid'.",
+            )
         updates.append(f"payment_status = {placeholder}")
-        vals.append(pay)
+        vals.append(raw_pay)
+        if raw_pay == "paid":
+            updates.append("payment_verified_at = CURRENT_TIMESTAMP")
 
     if updates:
         updates.append("updated_at = CURRENT_TIMESTAMP")
@@ -1071,181 +1091,16 @@ def clear_orders(
     }
 
 # ----------------------------------------------------
-# 5. REAL-TIME PAYMENT VERIFICATION & WEBHOOKS
+# 5. ONLINE PAYMENT ENDPOINTS DISABLED (COD ONLY)
 # ----------------------------------------------------
 @router.post("/payments/verify")
-def verify_payment(
-    payload: PaymentVerifyPayload,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
-    admin_user: Optional[Dict[str, Any]] = Depends(get_optional_admin),
-):
-    if not current_user and not admin_user:
-        raise HTTPException(status_code=401, detail="Authentication required to verify payment.")
-
-    order_id = payload.orderId or payload.order_id
-    raw_txn = str(payload.transactionId or payload.transaction_id or "").strip()
-
-    if not order_id or not raw_txn:
-        raise HTTPException(
-            status_code=400,
-            detail="Order ID and 12-digit UPI Transaction / UTR number are required."
-        )
-
-    clean_utr = re.sub(r'[\s-]', '', raw_txn)
-    if not (clean_utr.isdigit() and len(clean_utr) == 12):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid UPI Reference Number. A valid Bank UTR must be exactly 12 numeric digits from your UPI payment receipt (Google Pay, PhonePe, Paytm, BHIM)."
-        )
-
-    placeholder = "%s" if db_wrapper.is_postgres else "?"
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute(f"SELECT * FROM orders WHERE id = {placeholder} OR order_number = {placeholder}", (order_id, order_id))
-        ord_row = row_to_dict(cursor, cursor.fetchone())
-        if not ord_row:
-            raise HTTPException(status_code=404, detail=f"Order {order_id} does not exist.")
-
-        if not admin_user:
-            auth_cust_id = current_user.get("id") or current_user.get("sub")
-            if ord_row.get("customer_id") != auth_cust_id:
-                raise HTTPException(status_code=403, detail="Not authorized to verify payment for this order.")
-
-        real_order_id = ord_row["id"]
-        total_amt = float(ord_row["total_amount"])
-
-        # Idempotency: verify UTR not reused on a different order
-        cursor.execute(f"SELECT order_id FROM payments WHERE transaction_id = {placeholder} AND order_id != {placeholder}", (clean_utr, real_order_id))
-        dup_pay = cursor.fetchone()
-        if not dup_pay:
-            cursor.execute(f"SELECT id FROM orders WHERE transaction_id = {placeholder} AND id != {placeholder}", (clean_utr, real_order_id))
-            dup_pay = cursor.fetchone()
-
-        if dup_pay:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Duplicate Transaction ID: Bank UTR {clean_utr} has already been claimed for another order ({dup_pay[0]}). Reusing receipts is prohibited."
-            )
-
-        pay_id = f"pay_{uuid.uuid4().hex[:12]}"
-        if not db_wrapper.is_postgres:
-            cursor.execute('''
-            INSERT INTO payments (id, order_id, customer_id, amount, currency, payment_method, transaction_id, payment_status, provider_payload, verified_at)
-            VALUES (?, ?, ?, ?, 'INR', 'UPI', ?, 'PAID', ?, CURRENT_TIMESTAMP)
-            ON CONFLICT(transaction_id) DO UPDATE SET payment_status = 'PAID', verified_at = CURRENT_TIMESTAMP
-            ''', (pay_id, real_order_id, ord_row.get("customer_id"), total_amt, clean_utr, json.dumps(payload.dict())))
-        else:
-            cursor.execute('''
-            INSERT INTO payments (id, order_id, customer_id, amount, currency, payment_method, transaction_id, payment_status, provider_payload, verified_at)
-            VALUES (%s, %s, %s, %s, 'INR', 'UPI', %s, 'PAID', %s, CURRENT_TIMESTAMP)
-            ON CONFLICT(transaction_id) DO UPDATE SET payment_status = 'PAID', verified_at = CURRENT_TIMESTAMP
-            ''', (pay_id, real_order_id, ord_row.get("customer_id"), total_amt, clean_utr, json.dumps(payload.dict())))
-
-        was_paid = (ord_row.get("payment_status") or "").upper() in ("PAID", "COMPLETED")
-        cursor.execute(f'''
-        UPDATE orders
-        SET payment_status = 'PAID',
-            order_status = 'Confirmed',
-            status = 'Confirmed',
-            transaction_id = {placeholder},
-            payment_verified_at = CURRENT_TIMESTAMP,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = {placeholder}
-        ''', (clean_utr, real_order_id))
-
-        if not was_paid and (ord_row.get("payment_method") or "").strip().lower() == "upi":
-            _deduct_order_stock(cursor, real_order_id, placeholder)
-
-    return {
-        "success": True,
-        "status": "PAID",
-        "paymentStatus": "PAID",
-        "orderStatus": "Confirmed",
-        "orderId": real_order_id,
-        "transactionId": clean_utr,
-        "amount": total_amt,
-        "message": "Payment verified successfully."
-    }
-
 @router.get("/payments/status/{order_id}")
-def get_payment_status(
-    order_id: str,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
-    admin_user: Optional[Dict[str, Any]] = Depends(get_optional_admin),
-):
-    if not current_user and not admin_user:
-        raise HTTPException(status_code=401, detail="Authentication required to check payment status.")
-
-    placeholder = "%s" if db_wrapper.is_postgres else "?"
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute(f"SELECT id, order_number, customer_id, total_amount, payment_method, payment_status, order_status, transaction_id, payment_verified_at FROM orders WHERE id = {placeholder} OR order_number = {placeholder}", (order_id, order_id))
-        row = row_to_dict(cursor, cursor.fetchone())
-
-    if not row:
-        raise HTTPException(status_code=404, detail="Order not found.")
-
-    if not admin_user:
-        auth_cust_id = current_user.get("id") or current_user.get("sub")
-        if row.get("customer_id") != auth_cust_id:
-            raise HTTPException(status_code=403, detail="Not authorized to check payment status for this order.")
-
-    return {
-        "success": True,
-        "orderId": row["id"],
-        "totalAmount": float(row["total_amount"]),
-        "paymentMethod": row["payment_method"],
-        "paymentStatus": (row.get("payment_status") or "PENDING").upper(),
-        "orderStatus": row.get("order_status") or "Order Placed",
-        "transactionId": row.get("transaction_id"),
-        "verifiedAt": str(row.get("payment_verified_at") or "")
-    }
-
 @router.post("/payments/webhook")
-async def payment_webhook(request: Request):
-    data = await request.json()
-    payload = data.get("payload", data)
-    order_id = payload.get("orderId") or payload.get("order_id")
-    txn_id = payload.get("transactionId") or payload.get("txn_id") or payload.get("payment_id")
-    stat = payload.get("status", "PAID").upper()
-
-    if not order_id:
-        raise HTTPException(status_code=400, detail="Missing order ID in webhook payload.")
-
-    placeholder = "%s" if db_wrapper.is_postgres else "?"
-    target_status = "PAID" if stat in ("PAID", "CAPTURED", "SUCCESS") else "FAILED"
-    order_stat = "Confirmed" if target_status == "PAID" else "Payment Pending"
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute(f"SELECT payment_status, payment_method FROM orders WHERE id = {placeholder}", (order_id,))
-        existing_row = row_to_dict(cursor, cursor.fetchone())
-        was_paid = bool(existing_row and (existing_row.get("payment_status") or "").upper() in ("PAID", "COMPLETED"))
-        is_upi = bool(existing_row and (existing_row.get("payment_method") or "").strip().lower() == "upi")
-
-        cursor.execute(f"UPDATE orders SET payment_status = {placeholder}, order_status = {placeholder}, transaction_id = COALESCE({placeholder}, transaction_id), payment_verified_at = CURRENT_TIMESTAMP WHERE id = {placeholder}", (target_status, order_stat, txn_id, order_id))
-
-        if target_status == "PAID" and is_upi and not was_paid:
-            _deduct_order_stock(cursor, order_id, placeholder)
-
-        if txn_id:
-            pay_id = f"pay_wh_{uuid.uuid4().hex[:10]}"
-            if not db_wrapper.is_postgres:
-                cursor.execute('''
-                INSERT INTO payments (id, order_id, amount, payment_method, transaction_id, payment_status, provider_payload, verified_at)
-                VALUES (?, ?, (SELECT total_amount FROM orders WHERE id = ?), 'Gateway Webhook', ?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(transaction_id) DO UPDATE SET payment_status = ?
-                ''', (pay_id, order_id, order_id, txn_id, target_status, json.dumps(data), target_status))
-            else:
-                cursor.execute('''
-                INSERT INTO payments (id, order_id, amount, payment_method, transaction_id, payment_status, provider_payload, verified_at)
-                VALUES (%s, %s, (SELECT total_amount FROM orders WHERE id = %s), 'Gateway Webhook', %s, %s, %s, CURRENT_TIMESTAMP)
-                ON CONFLICT(transaction_id) DO UPDATE SET payment_status = %s
-                ''', (pay_id, order_id, order_id, txn_id, target_status, json.dumps(data), target_status))
-
-    return {"success": True, "event": data.get("event", "payment.captured"), "status": target_status}
+def online_payments_disabled():
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Online payments and payment gateway webhooks are disabled. Only Cash on Delivery (COD) is supported.",
+    )
 
 # ----------------------------------------------------
 # 6. INVOICES ENDPOINT
@@ -1285,7 +1140,7 @@ def get_admin_metrics(admin_user: Dict[str, Any] = Depends(get_current_admin)):
         cursor.execute(f"SELECT COUNT(*) FROM orders WHERE {COMPLETED_ORDER_SQL} AND order_status = 'Delivered'")
         delivered_orders = cursor.fetchone()[0]
 
-        cursor.execute("SELECT SUM(total_amount) FROM orders WHERE payment_status IN ('Completed', 'Paid', 'PAID')")
+        cursor.execute("SELECT SUM(total_amount) FROM orders WHERE LOWER(COALESCE(payment_status, '')) IN ('completed', 'paid')")
         total_revenue = cursor.fetchone()[0] or 0.0
 
         cursor.execute(f"SELECT COUNT(DISTINCT customer_id) FROM orders WHERE {COMPLETED_ORDER_SQL}")

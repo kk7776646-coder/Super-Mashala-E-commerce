@@ -121,7 +121,14 @@ export const AdminDashboard = ({ onClose }) => {
   const totalOrders = orders.length;
   const pendingOrders = orders.filter(o => o.status !== 'Delivered' && o.status !== 'Cancelled').length;
   const deliveredOrders = orders.filter(o => o.status === 'Delivered').length;
-  const totalRevenue = orders.reduce((sum, o) => sum + (o.paymentStatus === 'Completed' || o.paymentStatus === 'Paid' ? Number(o.totalAmount || 0) : 0), 0);
+  const totalRevenue = orders.reduce(
+    (sum, o) =>
+      sum +
+      (['paid', 'completed'].includes((o.paymentStatus || '').toLowerCase())
+        ? Number(o.totalAmount || 0)
+        : 0),
+    0
+  );
   
   // Unique customers from REAL orders
   const customersMap = new Map();
@@ -463,7 +470,7 @@ export const AdminDashboard = ({ onClose }) => {
                     <TrendingUp className="w-4 h-4 text-emerald-600" />
                   </div>
                   <p className="font-sans text-3xl font-black text-brand-primary">₹{totalRevenue.toFixed(2)}</p>
-                  <p className="text-[11px] text-emerald-700 font-semibold">100% Cash &amp; UPI (No Credit)</p>
+                  <p className="text-[11px] text-emerald-700 font-semibold">Cash on Delivery (COD)</p>
                 </div>
 
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-1">
@@ -695,20 +702,16 @@ export const AdminDashboard = ({ onClose }) => {
                                   Payment ({order.paymentMethod})
                                 </label>
                                 <select
-                                  value={(order.paymentStatus || 'PENDING').toUpperCase()}
+                                  value={['PAID', 'COMPLETED'].includes((order.paymentStatus || '').toUpperCase()) ? 'paid' : 'pending'}
                                   onChange={(e) => updatePaymentStatus(order.id, e.target.value)}
                                   className={`w-full text-xs font-bold rounded-lg px-2.5 py-2 border outline-none ${
-                                    (order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED'
+                                    ['PAID', 'COMPLETED'].includes((order.paymentStatus || '').toUpperCase())
                                       ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                      : (order.paymentStatus || '').toUpperCase() === 'FAILED'
-                                      ? 'bg-rose-50 text-rose-700 border-rose-300'
                                       : 'bg-amber-50 text-amber-700 border-amber-300'
                                   }`}
                                 >
-                                  <option value="PENDING">PENDING</option>
-                                  <option value="PROCESSING">PROCESSING</option>
-                                  <option value="PAID">PAID</option>
-                                  <option value="FAILED">FAILED</option>
+                                  <option value="pending">Pending (Pay on Delivery)</option>
+                                  <option value="paid">Paid (COD Collected)</option>
                                 </select>
                               </div>
 
@@ -817,27 +820,20 @@ export const AdminDashboard = ({ onClose }) => {
                                 </td>
 
                                 <td className="py-3 px-4">
-                                  <span className="font-semibold text-gray-800 block">{order.paymentMethod}</span>
-                                  {order.transactionId && (
-                                    <span className="text-[10px] font-mono text-emerald-700 font-bold block mt-0.5">
-                                      UTR: {order.transactionId}
-                                    </span>
-                                  )}
+                                  <span className="font-semibold text-gray-800 block">
+                                    {(order.paymentMethod || 'COD').toUpperCase() === 'COD' || (order.paymentMethod || '').toLowerCase() === 'cash on delivery' ? 'Cash on Delivery (COD)' : order.paymentMethod}
+                                  </span>
                                   <select
-                                    value={(order.paymentStatus || 'PENDING').toUpperCase()}
+                                    value={['PAID', 'COMPLETED'].includes((order.paymentStatus || '').toUpperCase()) ? 'paid' : 'pending'}
                                     onChange={(e) => updatePaymentStatus(order.id, e.target.value)}
                                     className={`text-[11px] font-bold rounded px-1.5 py-0.5 border mt-1 outline-none cursor-pointer ${
-                                      (order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED'
+                                      ['PAID', 'COMPLETED'].includes((order.paymentStatus || '').toUpperCase())
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                        : (order.paymentStatus || '').toUpperCase() === 'FAILED'
-                                        ? 'bg-rose-50 text-rose-700 border-rose-300'
                                         : 'bg-amber-50 text-amber-700 border-amber-300'
                                     }`}
                                   >
-                                    <option value="PENDING">PENDING</option>
-                                    <option value="PROCESSING">PROCESSING</option>
-                                    <option value="PAID">PAID</option>
-                                    <option value="FAILED">FAILED</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="paid">Paid</option>
                                   </select>
                                 </td>
 
@@ -1221,7 +1217,7 @@ export const AdminDashboard = ({ onClose }) => {
                   Sales Reports &amp; Payment Policy
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Completed wholesale cash and UPI settlements.
+                  Completed wholesale Cash on Delivery (COD) settlements.
                 </p>
               </div>
 
@@ -1231,7 +1227,7 @@ export const AdminDashboard = ({ onClose }) => {
                   <p className="font-sans text-3xl font-black text-brand-primary mt-1">₹{totalRevenue.toFixed(2)}</p>
                   <p className="text-[11px] text-green-700 font-semibold mt-1 inline-flex items-center gap-1">
                     <Check className="w-3.5 h-3.5" />
-                    <span>Cash &amp; UPI settled</span>
+                    <span>Cash on Delivery settled</span>
                   </p>
                 </div>
                 <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">

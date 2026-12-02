@@ -156,7 +156,8 @@ export const OrderHistoryModal = ({ isOpen, onClose, onBrowseProducts }) => {
                         </span>
                       </div>
                       <p className="text-[11px] text-gray-700">
-                        Payment: <strong>{order.paymentMethod}</strong> ({order.paymentStatus})
+                        Payment: <strong>{(order.paymentMethod || 'COD').toUpperCase() === 'COD' || (order.paymentMethod || '').toLowerCase() === 'cash on delivery' ? 'Cash on Delivery (COD)' : order.paymentMethod}</strong>{' '}
+                        ({(order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED' ? 'Paid' : 'Pay on Delivery (Pending)'})
                       </p>
                     </div>
 

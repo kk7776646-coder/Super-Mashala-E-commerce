@@ -56,6 +56,13 @@ BEGIN
             ALTER TABLE public.admin ADD CONSTRAINT admin_email_key UNIQUE (email);
         END IF;
 
+        -- Sync any existing admin row UUIDs from auth.users BEFORE enforcing FK constraint
+        UPDATE public.admin a
+        SET auth_user_id = u.id
+        FROM auth.users u
+        WHERE LOWER(a.email) = LOWER(u.email)
+          AND a.auth_user_id IS DISTINCT FROM u.id;
+
         IF NOT EXISTS (
             SELECT 1 FROM pg_constraint
             WHERE conrelid = 'public.admin'::regclass AND conname = 'admin_auth_user_id_fkey'
@@ -328,3 +335,27 @@ CREATE TRIGGER on_auth_user_created_customer_profile
     AFTER INSERT ON auth.users
     FOR EACH ROW
     EXECUTE FUNCTION public.handle_new_customer_user();
+
+-- ----------------------------------------------------------------------------
+-- 3. CASH ON DELIVERY (COD ONLY) DEFAULTS & CONSTRAINTS ON public.orders (IF PRESENT)
+-- Preserves all historical customer orders & payment records.
+-- ----------------------------------------------------------------------------
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'orders'
+    ) THEN
+        ALTER TABLE public.orders ALTER COLUMN payment_method SET DEFAULT 'COD';
+        ALTER TABLE public.orders ALTER COLUMN payment_status SET DEFAULT 'pending';
+
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = 'public.orders'::regclass AND conname = 'orders_cod_only_check'
+        ) THEN
+            ALTER TABLE public.orders
+                ADD CONSTRAINT orders_cod_only_check
+                CHECK (LOWER(payment_method::text) IN ('cod', 'cash on delivery', 'cash')) NOT VALID;
+        END IF;
+    END IF;
+END $$;

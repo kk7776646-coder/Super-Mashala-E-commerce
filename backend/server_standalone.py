@@ -62,10 +62,7 @@ AUTHORIZED_ADMIN_EMAILS = [
     "supermashala.official@gmail.com"
 ]
 
-COMPLETED_ORDER_SQL = (
-    "NOT (LOWER(COALESCE(payment_method, '')) = 'upi' "
-    "AND UPPER(COALESCE(payment_status, 'PENDING')) IN ('PENDING', 'FAILED', 'INITIATED'))"
-)
+COMPLETED_ORDER_SQL = "1=1"
 
 def _deduct_standalone_order_stock(cursor, order_id):
     cursor.execute("SELECT product_id, COALESCE(packet_quantity, quantity, 1) FROM order_items WHERE order_id = ?", (order_id,))
@@ -663,38 +660,9 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(orders).encode('utf-8'))
             return
 
-        # Real-time payment status endpoint
+        # Online payment endpoints disabled (COD only)
         if self.path.startswith("/api/payments/status/"):
-            order_id = self.path.split("/")[-1].split("?")[0]
-            conn = sqlite3.connect(DB_FILE)
-            conn.row_factory = sqlite3.Row
-            c = conn.cursor()
-            c.execute("SELECT id, order_number, total_amount, payment_method, payment_status, order_status, transaction_id, payment_verified_at FROM orders WHERE id = ? OR order_number = ?", (order_id, order_id))
-            row = c.fetchone()
-            conn.close()
-            if not row:
-                self.send_response(404)
-                self._send_cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": "ORDER_NOT_FOUND"}).encode('utf-8'))
-                return
-            
-            res_data = {
-                "success": True,
-                "orderId": row["id"],
-                "totalAmount": row["total_amount"],
-                "paymentMethod": row["payment_method"],
-                "paymentStatus": (row["payment_status"] or "PENDING").upper(),
-                "orderStatus": row["order_status"] or "Order Placed",
-                "transactionId": row["transaction_id"],
-                "verifiedAt": row["payment_verified_at"]
-            }
-            self.send_response(200)
-            self._send_cors()
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps(res_data).encode('utf-8'))
+            self._json_response(410, {"success": False, "detail": "Online payments are disabled. Only Cash on Delivery (COD) is supported."})
             return
 
         # 5. Admin Metrics
@@ -926,8 +894,12 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
             subtotal = sum(float(item.get("price", item.get("packetPrice", 0))) * int(item.get("quantity", 1)) for item in items)
             delivery_fee = 0.0 if subtotal >= 1000.0 else 50.0
             total_amount = subtotal + delivery_fee
-            pay_method = data.get("payment_method", data.get("paymentMethod", "Cash on Delivery"))
-            pay_status = "PENDING"
+            req_method = str(data.get("payment_method", data.get("paymentMethod", "COD")) or "COD").strip()
+            if req_method.lower() not in ("cod", "cash on delivery", "cash", ""):
+                self._json_response(400, {"success": False, "detail": "Online payments are not supported. Only Cash on Delivery (COD) orders are accepted."})
+                return
+            pay_method = "COD"
+            pay_status = "pending"
 
             c.execute('''
             INSERT INTO orders (
@@ -989,9 +961,8 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                     itm.get("image", "")
                 ))
 
-            # Deduct stock immediately only for completed COD orders; UPI deducts on payment confirmation
-            if (pay_method or "").strip().lower() != "upi":
-                _deduct_standalone_order_stock(c, order_id)
+            # Deduct stock immediately for COD orders
+            _deduct_standalone_order_stock(c, order_id)
 
             # Initialize Invoice
             inv_id = f"INV-{order_id}"
@@ -1009,180 +980,16 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
                 "orderId": order_id,
                 "totalAmount": total_amount,
                 "status": "Order Placed",
-                "paymentStatus": "PENDING"
+                "paymentMethod": "COD",
+                "paymentStatus": "pending"
             }).encode('utf-8'))
             return
 
         # ----------------------------------------------------
-        # 6. REAL-TIME PAYMENT VERIFICATION (UPI UTR / IDEMPOTENT)
+        # 6. ONLINE PAYMENT & WEBHOOK ROUTES DISABLED (COD ONLY)
         # ----------------------------------------------------
-        if self.path == "/api/payments/verify":
-            order_id = data.get("orderId") or data.get("order_id")
-            transaction_id = str(data.get("transactionId") or data.get("transaction_id") or "").strip()
-
-            if not order_id or not transaction_id:
-                self.send_response(400)
-                self._send_cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "success": False,
-                    "error": "MISSING_PARAMETERS",
-                    "detail": "Order ID and 12-digit UPI Transaction / UTR number are required."
-                }).encode('utf-8'))
-                return
-
-            # Clean and validate 12-digit UTR
-            clean_utr = re.sub(r'[\s-]', '', transaction_id)
-            if not (clean_utr.isdigit() and len(clean_utr) == 12):
-                self.send_response(400)
-                self._send_cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "success": False,
-                    "error": "INVALID_UTR",
-                    "detail": "Invalid UPI Reference Number. A valid Bank UTR must be exactly 12 numeric digits from your UPI payment receipt (Google Pay, PhonePe, Paytm, BHIM)."
-                }).encode('utf-8'))
-                return
-
-            conn = sqlite3.connect(DB_FILE)
-            conn.row_factory = sqlite3.Row
-            c = conn.cursor()
-
-            # Verify order exists
-            c.execute("SELECT * FROM orders WHERE id = ? OR order_number = ?", (order_id, order_id))
-            ord_row = c.fetchone()
-            if not ord_row:
-                conn.close()
-                self.send_response(404)
-                self._send_cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "success": False,
-                    "error": "ORDER_NOT_FOUND",
-                    "detail": f"Order {order_id} does not exist."
-                }).encode('utf-8'))
-                return
-
-            real_order_id = ord_row["id"]
-            total_amt = ord_row["total_amount"]
-
-            # Idempotency check: is this UTR already recorded for another order?
-            c.execute("SELECT order_id FROM payments WHERE transaction_id = ? AND order_id != ?", (clean_utr, real_order_id))
-            dup_pay = c.fetchone()
-            if not dup_pay:
-                c.execute("SELECT id FROM orders WHERE transaction_id = ? AND id != ?", (clean_utr, real_order_id))
-                dup_pay = c.fetchone()
-
-            if dup_pay:
-                conn.close()
-                self.send_response(409)
-                self._send_cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "success": False,
-                    "error": "DUPLICATE_TRANSACTION",
-                    "detail": f"Duplicate Transaction ID: Bank UTR {clean_utr} has already been claimed for another order ({dup_pay[0]}). Reusing transaction receipts is strictly prohibited."
-                }).encode('utf-8'))
-                return
-
-            # Record or update in payments table
-            pay_id = f"pay_{uuid.uuid4().hex[:12]}"
-            c.execute('''
-            INSERT INTO payments (id, order_id, customer_id, amount, currency, payment_method, transaction_id, payment_status, provider_payload, verified_at)
-            VALUES (?, ?, ?, ?, 'INR', 'UPI', ?, 'PAID', ?, CURRENT_TIMESTAMP)
-            ON CONFLICT(transaction_id) DO UPDATE SET payment_status = 'PAID', verified_at = CURRENT_TIMESTAMP
-            ''', (pay_id, real_order_id, ord_row["customer_id"], total_amt, clean_utr, json.dumps(data)))
-
-            was_paid = (ord_row["payment_status"] or "").upper() in ("PAID", "COMPLETED")
-            # Update order status atomically
-            c.execute('''
-            UPDATE orders
-            SET payment_status = 'PAID',
-                order_status = 'Confirmed',
-                status = 'Confirmed',
-                transaction_id = ?,
-                payment_verified_at = CURRENT_TIMESTAMP,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-            ''', (clean_utr, real_order_id))
-
-            if not was_paid and (ord_row["payment_method"] or "").strip().lower() == "upi":
-                _deduct_standalone_order_stock(c, real_order_id)
-
-            conn.commit()
-            conn.close()
-
-            self.send_response(200)
-            self._send_cors()
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({
-                "success": True,
-                "status": "PAID",
-                "paymentStatus": "PAID",
-                "orderStatus": "Confirmed",
-                "orderId": real_order_id,
-                "transactionId": clean_utr,
-                "amount": total_amt,
-                "message": "Payment verified successfully."
-            }).encode('utf-8'))
-            return
-
-        # ----------------------------------------------------
-        # 7. PAYMENT GATEWAY SECURE WEBHOOK
-        # ----------------------------------------------------
-        if self.path == "/api/payments/webhook":
-            event = data.get("event", "payment.captured")
-            payload = data.get("payload", data)
-            order_id = payload.get("orderId") or payload.get("order_id")
-            txn_id = payload.get("transactionId") or payload.get("txn_id") or payload.get("payment_id")
-            status = payload.get("status", "PAID").upper()
-
-            if not order_id:
-                self.send_response(400)
-                self._send_cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": "MISSING_ORDER_ID"}).encode('utf-8'))
-                return
-
-            conn = sqlite3.connect(DB_FILE)
-            conn.row_factory = sqlite3.Row
-            c = conn.cursor()
-
-            c.execute("SELECT payment_status, payment_method FROM orders WHERE id = ?", (order_id,))
-            existing_row = c.fetchone()
-            was_paid = bool(existing_row and (existing_row["payment_status"] or "").upper() in ("PAID", "COMPLETED"))
-            is_upi = bool(existing_row and (existing_row["payment_method"] or "").strip().lower() == "upi")
-
-            target_status = "PAID" if status in ("PAID", "CAPTURED", "SUCCESS") else "FAILED"
-            order_stat = "Confirmed" if target_status == "PAID" else "Payment Pending"
-
-            c.execute("UPDATE orders SET payment_status = ?, order_status = ?, transaction_id = COALESCE(?, transaction_id), payment_verified_at = CURRENT_TIMESTAMP WHERE id = ?", (target_status, order_stat, txn_id, order_id))
-
-            if target_status == "PAID" and is_upi and not was_paid:
-                _deduct_standalone_order_stock(c, order_id)
-
-            if txn_id:
-                pay_id = f"pay_wh_{uuid.uuid4().hex[:10]}"
-                c.execute('''
-                INSERT INTO payments (id, order_id, amount, payment_method, transaction_id, payment_status, provider_payload, verified_at)
-                VALUES (?, ?, (SELECT total_amount FROM orders WHERE id = ?), 'Gateway Webhook', ?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(transaction_id) DO UPDATE SET payment_status = ?
-                ''', (pay_id, order_id, order_id, txn_id, target_status, json.dumps(data), target_status))
-
-            conn.commit()
-            conn.close()
-
-            self.send_response(200)
-            self._send_cors()
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"success": True, "event": event, "status": target_status}).encode('utf-8'))
+        if self.path in ("/api/payments/verify", "/api/payments/webhook"):
+            self._json_response(410, {"success": False, "detail": "Online payments and gateway webhooks have been removed. Only Cash on Delivery (COD) is supported."})
             return
 
         self.send_response(404)

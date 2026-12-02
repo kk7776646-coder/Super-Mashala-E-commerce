@@ -161,7 +161,7 @@ export const BrandStorySection = ({ onShopNow }) => {
                 Transparent Fixed Pricing
               </h4>
               <p className="text-xs text-brand-muted leading-relaxed">
-                No hidden charges or price fluctuations. Clean, fixed wholesale rates with Cash and UPI.
+                No hidden charges or price fluctuations. Clean, fixed wholesale rates with Cash on Delivery.
               </p>
             </div>
 

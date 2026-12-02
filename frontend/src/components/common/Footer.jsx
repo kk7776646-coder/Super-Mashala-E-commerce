@@ -18,7 +18,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
 
             <div className="flex items-center gap-2 pt-1 text-xs text-brand-gold font-medium">
               <Sparkles className="w-4 h-4 text-brand-gold" />
-              <span>Strictly Cash &amp; UPI • Transparent Fixed Rates</span>
+              <span>Strictly Cash on Delivery • Transparent Fixed Rates</span>
             </div>
           </div>
 

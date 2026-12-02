@@ -148,11 +148,5 @@ class OrderUpdateStatus(BaseModel):
     payment_status: Optional[str] = None
     paymentStatus: Optional[str] = None
 
-class PaymentVerifyPayload(BaseModel):
-    orderId: Optional[str] = None
-    order_id: Optional[str] = None
-    transactionId: Optional[str] = None
-    transaction_id: Optional[str] = None
-
 class InvoicePrintPayload(BaseModel):
     orderId: str

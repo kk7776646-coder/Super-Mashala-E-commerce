@@ -303,16 +303,26 @@ def supabase_send_email_otp(email: str) -> None:
         if resp.status_code == 429 or "rate_limit" in err_code or "over_email" in err_code or "seconds" in err_msg:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Please wait before requesting another verification code.",
+                detail="Email rate limit reached on authentication provider. Please wait a few minutes (or configure Custom SMTP in Supabase).",
+            )
+        if "email_address_invalid" in err_code or "is invalid" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This email address cannot receive OTP emails via Supabase default mail. Verify the email address or configure Custom SMTP in Supabase Dashboard.",
+            )
+        if "signups not allowed" in err_msg or "user not found" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This email does not have an active user account in Supabase Authentication.",
             )
         if "email_provider_disabled" in err_code or "otp_disabled" in err_code:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Email OTP sign-in is currently unavailable. Please contact support.",
+                detail="Email OTP sign-in is disabled in Supabase Authentication settings.",
             )
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unable to send verification code. Please check your email and try again.",
+            status_code=resp.status_code if 400 <= resp.status_code < 500 else status.HTTP_502_BAD_GATEWAY,
+            detail=_extract_supabase_error(resp, "Unable to send OTP verification email."),
         )
 
 

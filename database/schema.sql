@@ -27,7 +27,7 @@ EXCEPTION
 END $$;
 
 DO $$ BEGIN
-    CREATE TYPE payment_method AS ENUM ('Cash on Delivery', 'UPI');
+    CREATE TYPE payment_method AS ENUM ('COD', 'Cash on Delivery');
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS orders (
     delivery_fee NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
     total_amount NUMERIC(12, 2) NOT NULL CHECK (total_amount >= 0),
     status order_status DEFAULT 'Order Placed',
-    payment_method payment_method NOT NULL,
+    payment_method payment_method NOT NULL DEFAULT 'COD',
     payment_status payment_status DEFAULT 'Pending',
     notes TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),

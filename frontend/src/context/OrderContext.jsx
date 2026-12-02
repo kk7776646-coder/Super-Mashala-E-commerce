@@ -52,15 +52,6 @@ export const OrderProvider = ({ children }) => {
     }
   }, []);
 
-  const isOrderCompleted = (ord) => {
-    const method = (ord?.paymentMethod || '').toLowerCase();
-    const payStatus = (ord?.paymentStatus || 'PENDING').toUpperCase();
-    if (method === 'upi' && !['PAID', 'COMPLETED'].includes(payStatus)) {
-      return false;
-    }
-    return true;
-  };
-
   // Fetch real orders scoped to authenticated customer or verified admin
   const fetchOrdersFromBackend = useCallback(async () => {
     const token = await getCustomerToken();
@@ -81,9 +72,8 @@ export const OrderProvider = ({ children }) => {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          const completedOnly = data.filter(isOrderCompleted);
-          setOrders(completedOnly);
-          localStorage.setItem('sm_orders', JSON.stringify(completedOnly));
+          setOrders(data);
+          localStorage.setItem('sm_orders', JSON.stringify(data));
         }
       } else if (res.status === 401 && adminToken && !token && logoutAdmin) {
         logoutAdmin();
@@ -141,8 +131,8 @@ export const OrderProvider = ({ children }) => {
       subtotal,
       deliveryFee,
       totalAmount,
-      paymentMethod, // 'Cash on Delivery' or 'UPI'
-      paymentStatus: 'PENDING',
+      paymentMethod: 'COD',
+      paymentStatus: 'pending',
       status: 'Order Placed',
       notes: notes || '',
       invoicePrintCount: 1,
@@ -179,30 +169,28 @@ export const OrderProvider = ({ children }) => {
       orderNumber: resData.orderId || newOrder.orderNumber,
       customerId: resData.customerId || newOrder.customerId,
       totalAmount: resData.totalAmount ?? newOrder.totalAmount,
+      paymentMethod: resData.paymentMethod || 'COD',
+      paymentStatus: resData.paymentStatus || 'pending',
     };
 
-    // Only expose order & deduct local stock immediately for completed non-UPI (COD) orders.
-    // UPI orders appear in Order History & Admin Dashboard only once payment is PAID.
-    if ((paymentMethod || '').toLowerCase() !== 'upi') {
-      fetchProductsFromBackend();
+    fetchProductsFromBackend();
 
-      setProducts(prevProducts => {
-        return prevProducts.map(prod => {
-          const orderedItem = cartItems.find(ci => ci.productId === prod.id);
-          if (orderedItem) {
-            const updatedStock = Math.max(0, (prod.stock ?? prod.stock_quantity ?? 100) - orderedItem.quantity);
-            return {
-              ...prod,
-              stock: updatedStock,
-              stock_quantity: updatedStock,
-            };
-          }
-          return prod;
-        });
+    setProducts(prevProducts => {
+      return prevProducts.map(prod => {
+        const orderedItem = cartItems.find(ci => ci.productId === prod.id);
+        if (orderedItem) {
+          const updatedStock = Math.max(0, (prod.stock ?? prod.stock_quantity ?? 100) - orderedItem.quantity);
+          return {
+            ...prod,
+            stock: updatedStock,
+            stock_quantity: updatedStock,
+          };
+        }
+        return prod;
       });
+    });
 
-      setOrders(prev => [persistedOrder, ...prev]);
-    }
+    setOrders(prev => [persistedOrder, ...prev]);
     return persistedOrder;
   };
 
@@ -259,11 +247,12 @@ export const OrderProvider = ({ children }) => {
 
   // Admin updates payment status
   const updatePaymentStatus = async (orderId, newPaymentStatus) => {
+    const normalizedPay = (newPaymentStatus || '').trim().toLowerCase() === 'paid' ? 'paid' : 'pending';
     setOrders(prev => prev.map(ord => {
       if (ord.id === orderId) {
         return {
           ...ord,
-          paymentStatus: newPaymentStatus,
+          paymentStatus: normalizedPay,
           updatedAt: new Date().toISOString(),
         };
       }
@@ -276,75 +265,11 @@ export const OrderProvider = ({ children }) => {
       await fetch(`${API_BASE}/api/orders/${orderId}`, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ payment_status: newPaymentStatus })
+        body: JSON.stringify({ payment_status: normalizedPay })
       });
     } catch {
       // Local state updated
     }
-  };
-
-  // Real-time Payment Verification via 12-digit UTR
-  const verifyPayment = async (orderId, transactionId) => {
-    try {
-      const token = await getCustomerToken();
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
-
-      const res = await fetch(`${API_BASE}/api/payments/verify`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ orderId, transactionId })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setOrders(prev => prev.map(ord => {
-          if (ord.id === orderId) {
-            return {
-              ...ord,
-              paymentStatus: 'PAID',
-              status: 'Confirmed',
-              transactionId: data.transactionId,
-              paymentVerifiedAt: new Date().toISOString()
-            };
-          }
-          return ord;
-        }));
-        return { success: true, data };
-      }
-      return { 
-        success: false, 
-        error: data.detail || data.error || 'Payment verification failed.' 
-      };
-    } catch (err) {
-      return { 
-        success: false, 
-        error: err.message || 'Network error verifying payment.' 
-      };
-    }
-  };
-
-  // Check real-time payment status
-  const checkPaymentStatus = async (orderId) => {
-    try {
-      const token = await getCustomerToken();
-      const headers = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
-
-      const res = await fetch(`${API_BASE}/api/payments/status/${orderId}`, { headers });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.paymentStatus === 'PAID') {
-          await fetchOrdersFromBackend();
-          fetchProductsFromBackend();
-        }
-        return data;
-      }
-    } catch {
-      // Network silent
-    }
-    return null;
   };
 
   // Admin adds a product
@@ -499,8 +424,6 @@ export const OrderProvider = ({ children }) => {
       updatePaymentStatus,
       deleteOrder,
       clearAllOrders,
-      verifyPayment,
-      checkPaymentStatus,
       addProduct,
       updateProduct,
     }}>

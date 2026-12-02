@@ -243,7 +243,7 @@ export const CartDrawer = ({ onProceedToCheckout, onOpenAuth }) => {
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-brand-muted">
                 <ShieldCheck className="w-3.5 h-3.5 text-brand-gold" />
-                <span>Strictly Cash on Delivery &amp; UPI • Zero Udhaar</span>
+                <span>Cash on Delivery (COD) • Zero Udhaar</span>
               </div>
 
             </div>

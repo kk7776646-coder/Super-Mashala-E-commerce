@@ -200,21 +200,20 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
               <div className="text-xs space-y-1 text-gray-600 max-w-xs">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-gray-800">
-                    Payment Method: {order.paymentMethod || 'Cash on Delivery'}
+                    Payment Method: {(order.paymentMethod || 'COD').toUpperCase() === 'COD' || (order.paymentMethod || '').toLowerCase() === 'cash on delivery' ? 'Cash on Delivery (COD)' : order.paymentMethod}
                   </span>
-                  {order.paymentStatus === 'PAID' && (
+                  {(order.paymentStatus || '').toUpperCase() === 'PAID' || (order.paymentStatus || '').toUpperCase() === 'COMPLETED' ? (
                     <span className="bg-emerald-100 text-emerald-800 font-black text-[9px] px-1.5 py-0.5 rounded uppercase">
-                      PAID
+                      Paid
+                    </span>
+                  ) : (
+                    <span className="bg-amber-100 text-amber-800 font-bold text-[9px] px-1.5 py-0.5 rounded uppercase">
+                      Pay on Delivery
                     </span>
                   )}
                 </div>
-                {order.transactionId && (
-                  <div className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    Bank UTR: <strong>{order.transactionId}</strong> (Verified)
-                  </div>
-                )}
                 <p className="text-[11px] text-gray-500 leading-snug pt-0.5">
-                  Terms: Fixed wholesale pricing. Strictly no Udhaar or outstanding credit. Only Cash and UPI accepted.
+                  Terms: Fixed wholesale pricing. Strictly no Udhaar or outstanding credit. Cash on Delivery (COD) only.
                 </p>
               </div>
 
