@@ -136,7 +136,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
             {/* Billed To / Shopkeeper Destination */}
             <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="text-[10px] uppercase font-bold text-gray-400 block mb-0.5">
+                <span className="text-[10px] uppercase font-bold text-gray-600 block mb-0.5">
                   Billed To (Retail Store):
                 </span>
                 <p className="font-sans font-bold text-gray-900 text-sm">
@@ -147,7 +147,7 @@ export const OrderInvoiceModal = ({ order, onClose }) => {
               </div>
 
               <div>
-                <span className="text-[10px] uppercase font-bold text-gray-400 block mb-0.5">
+                <span className="text-[10px] uppercase font-bold text-gray-600 block mb-0.5">
                   Delivery Destination:
                 </span>
                 <p className="text-gray-800 leading-snug font-medium">

@@ -110,7 +110,14 @@ BEGIN
 END $$;
 
 REVOKE ALL ON TABLE public.admin FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.admin TO authenticated;
 GRANT ALL ON TABLE public.admin TO service_role;
+
+CREATE POLICY "Admins can view own active admin record"
+    ON public.admin
+    FOR SELECT
+    TO authenticated
+    USING (auth.uid() = auth_user_id AND is_active = TRUE);
 
 -- ----------------------------------------------------------------------------
 -- 2. ALIGN EXISTING public.profiles TABLE FOR SUPABASE AUTH UUIDs

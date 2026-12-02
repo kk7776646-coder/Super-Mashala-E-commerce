@@ -42,7 +42,12 @@ class Settings:
     # Supabase Credentials
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "https://qdxfjsalohwmxzglfhzb.supabase.co").strip()
     SUPABASE_ANON_KEY: str = os.getenv("SUPABASE_ANON_KEY", "sb_publishable_dtxL1pKd9KNH-BuDcIOkRQ_1PUIau7b").strip()
-    SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    SUPABASE_SERVICE_ROLE_KEY: str = (
+        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or os.getenv("SUPABASE_SECRET_KEY")
+        or os.getenv("SERVICE_ROLE_KEY")
+        or ""
+    ).strip()
 
     @property
     def effective_supabase_url(self) -> str:

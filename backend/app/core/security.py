@@ -551,13 +551,25 @@ def _supabase_service_headers() -> Optional[Dict[str, str]]:
     }
 
 
-def supabase_get_admin_record(auth_user_id: str = "", email: str = "") -> Optional[Dict[str, Any]]:
+def supabase_get_admin_record(
+    auth_user_id: str = "",
+    email: str = "",
+    user_access_token: str = "",
+) -> Optional[Dict[str, Any]]:
     """
-    Query public.admin using backend service-role credentials.
+    Query public.admin using backend service-role credentials, or an authenticated
+    admin's own Supabase JWT when RLS grants read-only self-select on active rows.
     Returns matched record dict or None; fails closed when unconfigured.
     """
     supabase_url = settings.effective_supabase_url
     headers = _supabase_service_headers()
+    clean_user_token = (user_access_token or "").strip()
+    if not headers and clean_user_token and settings.SUPABASE_ANON_KEY:
+        headers = {
+            "apikey": settings.SUPABASE_ANON_KEY,
+            "Authorization": f"Bearer {clean_user_token}",
+            "Content-Type": "application/json",
+        }
     if not supabase_url or not headers:
         return None
 
@@ -717,7 +729,11 @@ def _verify_admin_claims_against_table(claims: Dict[str, Any], access_token: str
     if not uid or not email:
         return None
 
-    admin_record = supabase_get_admin_record(auth_user_id=uid, email=email)
+    admin_record = supabase_get_admin_record(
+        auth_user_id=uid,
+        email=email,
+        user_access_token=access_token,
+    )
     if not admin_record or not admin_record.get("is_active"):
         return None
     if admin_record.get("auth_user_id") != uid or admin_record.get("email") != email:

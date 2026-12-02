@@ -1183,22 +1183,22 @@ export const AdminDashboard = ({ onClose }) => {
 
                       <div className="text-xs space-y-1 text-gray-600">
                         <div className="flex items-center gap-2">
-                          <Phone className="w-3.5 h-3.5 text-gray-400" />
+                          <Phone className="w-3.5 h-3.5 text-gray-600" />
                           <span className="font-mono font-semibold">{cust.phone || '9527898176'}</span>
                         </div>
                         <div className="flex items-start gap-2">
-                          <MapPin className="w-3.5 h-3.5 text-gray-400 flex-shrink-0 mt-0.5" />
+                          <MapPin className="w-3.5 h-3.5 text-gray-600 flex-shrink-0 mt-0.5" />
                           <span>{cust.address}</span>
                         </div>
                       </div>
 
                       <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
                         <div>
-                          <span className="text-[10px] text-gray-400 block">Total Orders</span>
+                          <span className="text-[10px] text-gray-600 block">Total Orders</span>
                           <span className="font-bold text-gray-900">{cust.totalOrders} order(s)</span>
                         </div>
                         <div className="text-right">
-                          <span className="text-[10px] text-gray-400 block">Total Spent</span>
+                          <span className="text-[10px] text-gray-600 block">Total Spent</span>
                           <span className="font-sans font-bold text-brand-primary">₹{cust.totalSpent.toFixed(2)}</span>
                         </div>
                       </div>

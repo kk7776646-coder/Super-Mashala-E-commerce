@@ -113,48 +113,50 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
 
   const displayedError = errorMsg || adminAuthError;
   const inputClass =
-    'w-full px-3.5 py-2.5 bg-[#FAF8F4] border border-[#DDD7CD] rounded-lg text-sm text-[#1E241E] placeholder:text-[#7B7F79] focus:outline-none focus:border-[#222B22] transition-colors';
+    'w-full px-3.5 py-2.5 bg-brand-card border border-brand-border rounded-lg text-sm font-sans text-brand-text placeholder:text-brand-muted focus:outline-none focus:border-brand-primary transition-colors [&:-webkit-autofill]:shadow-[inset_0_0_0px_1000px_#FFFDF8]';
+  const primaryButtonClass =
+    'w-full py-2.5 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-sm font-sans font-semibold rounded-lg transition-colors shadow-button flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto font-sans">
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-[#1A201A]/45 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-brand-secondary/55 backdrop-blur-xs transition-opacity"
       />
 
-      <div className="relative bg-[#F5F1EA] w-full max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-[#E3DDD2] z-10 my-4 animate-fadeIn">
+      <div className="relative bg-brand-cream w-full max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-brand-border z-10 my-4 animate-fadeIn">
         {/* Top-right Close */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-[#6E736C] hover:text-[#1E241E] hover:bg-[#EAE4D9] transition-colors cursor-pointer"
+          className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-brand-muted hover:text-brand-secondary hover:bg-brand-surface transition-colors cursor-pointer"
           aria-label="Close"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="px-7 pt-8 pb-7 space-y-4">
-          {/* Exact serif centered heading: "Owner Login" */}
-          <h3 className="font-serif text-[26px] sm:text-[28px] font-normal text-[#1E241E] tracking-tight text-center leading-tight">
+          {/* Same readable sans font across website, balanced with store palette */}
+          <h3 className="font-sans text-2xl font-bold text-brand-secondary tracking-tight text-center leading-tight">
             Owner Login
           </h3>
 
           {displayedError && (
-            <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs flex items-start gap-2 animate-fadeIn">
+            <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium flex items-start gap-2 animate-fadeIn">
               <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-600 mt-0.5" />
               <span>{displayedError}</span>
             </div>
           )}
 
           {infoMsg && (
-            <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-start gap-2 animate-fadeIn">
+            <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium flex items-start gap-2 animate-fadeIn">
               <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 mt-0.5" />
               <span>{infoMsg}</span>
             </div>
           )}
 
-          {/* Stacked vertical Email + Send OTP section matching reference Image 2 */}
+          {/* Stacked vertical Email + Send OTP section */}
           <form onSubmit={handleSendOtp} className="space-y-3">
             <input
               type="email"
@@ -169,16 +171,16 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
             <button
               type="submit"
               disabled={isSending || resendCooldown > 0}
-              className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className={primaryButtonClass}
             >
               {isSending && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{isSending ? 'Sending OTP...' : 'Send OTP'}</span>
             </button>
           </form>
 
-          <div className="border-t border-[#E2DDD4]" />
+          <div className="border-t border-brand-border" />
 
-          {/* Stacked vertical 6-digit OTP + Verify & Continue section matching reference Image 2 */}
+          {/* Stacked vertical 6-digit OTP + Verify & Continue section */}
           <form onSubmit={handleVerifyOtp} className="space-y-3">
             <input
               type="text"
@@ -195,31 +197,31 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
             <button
               type="submit"
               disabled={isVerifying || otpCode.length !== 6}
-              className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className={primaryButtonClass}
             >
               {isVerifying && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{isVerifying ? 'Verifying...' : 'Verify & Continue'}</span>
             </button>
           </form>
 
-          {/* Bottom Resend OTP link + 00:00 timer matching reference Image 2 */}
+          {/* Bottom Resend OTP link + 00:00 timer */}
           <div className="text-center space-y-1 pt-0.5">
             <div className="flex items-center justify-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={handleSendOtp}
                 disabled={isSending || resendCooldown > 0}
-                className="text-[#222B22] underline hover:opacity-80 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="font-semibold text-brand-primary underline hover:text-brand-primary-dark cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Resend OTP
               </button>
-              <span className="tabular-nums font-medium text-[#222B22]">
+              <span className="tabular-nums font-semibold text-brand-secondary">
                 {formatCountdown(resendCooldown)}
               </span>
             </div>
 
             {otpSent && (
-              <p className={`text-[11px] tabular-nums ${otpExpirySeconds > 0 ? 'text-[#6E736C]' : 'text-red-600 font-medium'}`}>
+              <p className={`text-[11px] tabular-nums ${otpExpirySeconds > 0 ? 'text-brand-muted' : 'text-red-600 font-semibold'}`}>
                 {otpExpirySeconds > 0
                   ? `Code valid for ${formatCountdown(otpExpirySeconds)}`
                   : 'Code expired — click Resend OTP'}

@@ -476,7 +476,15 @@ def admin_verify_email_otp(payload: AdminOtpVerifyPayload):
     auth_uid = (claims.get("sub") or claims.get("id") or "").strip().lower() if claims else ""
     verified_email = (claims.get("email") or "").strip().lower() if claims else ""
 
-    admin_record = supabase_get_admin_record(auth_user_id=auth_uid, email=verified_email) if (auth_uid and verified_email) else None
+    admin_record = (
+        supabase_get_admin_record(
+            auth_user_id=auth_uid,
+            email=verified_email,
+            user_access_token=access_token,
+        )
+        if (auth_uid and verified_email)
+        else None
+    )
     is_authorized = bool(
         admin_record
         and admin_record.get("is_active") is True
@@ -527,7 +535,11 @@ def admin_refresh_session(payload: AdminRefreshSessionPayload):
 
     uid = claims["sub"].strip().lower()
     email = claims["email"].strip().lower()
-    admin_record = supabase_get_admin_record(auth_user_id=uid, email=email)
+    admin_record = supabase_get_admin_record(
+        auth_user_id=uid,
+        email=email,
+        user_access_token=access_token,
+    )
     if not admin_record or not admin_record.get("is_active") or admin_record.get("auth_user_id") != uid:
         supabase_logout_token(access_token)
         raise HTTPException(status_code=403, detail="Access Denied: Active administrator privileges revoked.")

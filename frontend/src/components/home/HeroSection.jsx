@@ -173,7 +173,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
               <Award className="w-5 h-5 text-brand-gold flex-shrink-0" />
               <div className="text-left">
                 <p className="text-xs font-bold text-brand-cream">Small Batch Quality</p>
-                <p className="text-[10px] text-brand-cream/65">Crafted with care</p>
+                <p className="text-[10px] text-brand-cream/85">Crafted with care</p>
               </div>
             </div>
 
@@ -181,7 +181,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
               <ShieldCheck className="w-5 h-5 text-brand-gold flex-shrink-0" />
               <div className="text-left">
                 <p className="text-xs font-bold text-brand-cream">Pure &amp; No Additives</p>
-                <p className="text-[10px] text-brand-cream/65">Zero artificial colors</p>
+                <p className="text-[10px] text-brand-cream/85">Zero artificial colors</p>
               </div>
             </div>
 
@@ -189,7 +189,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
               <Truck className="w-5 h-5 text-brand-gold flex-shrink-0" />
               <div className="text-left">
                 <p className="text-xs font-bold text-brand-cream">Direct Local Supply</p>
-                <p className="text-[10px] text-brand-cream/65">Owner delivery to store</p>
+                <p className="text-[10px] text-brand-cream/85">Owner delivery to store</p>
               </div>
             </div>
 
@@ -197,7 +197,7 @@ export const HeroSection = ({ onShopNow, onExploreProducts }) => {
               <Sparkles className="w-5 h-5 text-brand-gold flex-shrink-0" />
               <div className="text-left">
                 <p className="text-xs font-bold text-brand-cream">Fixed Wholesale Rates</p>
-                <p className="text-[10px] text-brand-cream/65">Transparent pricing</p>
+                <p className="text-[10px] text-brand-cream/85">Transparent pricing</p>
               </div>
             </div>
           </div>

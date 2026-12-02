@@ -19,7 +19,7 @@ export default {
           cream: '#FAF5EB',          // Warm ivory background
           card: '#FFFDF8',           // Card background
           text: '#29221D',           // Primary dark text
-          muted: '#81776C',          // Secondary muted text
+          muted: '#5E544B',          // High-contrast warm muted text
           border: '#E8DEC8',         // Warm subtle border
           success: '#357A52',        // Fresh green success
           surface: '#F4ECE0',        // Soft tinted container

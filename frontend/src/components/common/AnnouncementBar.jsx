@@ -25,7 +25,7 @@ export const AnnouncementBar = () => {
 
         {/* Right: Contact only - strictly zero admin clutter */}
         <div className="flex items-center gap-3">
-          <span className="hidden sm:inline text-brand-cream/70 text-[11px]">
+          <span className="hidden sm:inline text-brand-cream/90 text-[11px]">
             Fixed Rates • Cash on Delivery
           </span>
           <span className="hidden sm:inline text-brand-cream/30">•</span>

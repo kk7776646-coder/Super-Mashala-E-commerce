@@ -295,55 +295,57 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
           : 'Create New Account';
 
   const inputClass =
-    'w-full px-3.5 py-2.5 bg-[#FAF8F4] border border-[#DDD7CD] rounded-lg text-sm text-[#1E241E] placeholder:text-[#7B7F79] focus:outline-none focus:border-[#222B22] transition-colors';
+    'w-full px-3.5 py-2.5 bg-brand-card border border-brand-border rounded-lg text-sm font-sans text-brand-text placeholder:text-brand-muted focus:outline-none focus:border-brand-primary transition-colors [&:-webkit-autofill]:shadow-[inset_0_0_0px_1000px_#FFFDF8]';
   const compactInputClass =
-    'w-full pl-9 pr-3 py-2 bg-[#FAF8F4] border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] placeholder:text-[#7B7F79] focus:outline-none focus:border-[#222B22] transition-colors';
+    'w-full pl-9 pr-3 py-2 bg-brand-card border border-brand-border rounded-lg text-xs font-sans text-brand-text placeholder:text-brand-muted focus:outline-none focus:border-brand-primary transition-colors [&:-webkit-autofill]:shadow-[inset_0_0_0px_1000px_#FFFDF8]';
+  const primaryButtonClass =
+    'w-full py-2.5 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-sm font-sans font-semibold rounded-lg transition-colors shadow-button flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto font-sans">
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-[#1A201A]/45 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-brand-secondary/55 backdrop-blur-xs transition-opacity"
       />
 
-      <div className="relative bg-[#F5F1EA] w-full max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-[#E3DDD2] z-10 my-4 animate-fadeIn">
+      <div className="relative bg-brand-cream w-full max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-brand-border z-10 my-4 animate-fadeIn">
         {/* Top-right Close */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-[#6E736C] hover:text-[#1E241E] hover:bg-[#EAE4D9] transition-colors cursor-pointer"
+          className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-brand-muted hover:text-brand-secondary hover:bg-brand-surface transition-colors cursor-pointer"
           aria-label="Close"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="px-7 pt-8 pb-7 space-y-4">
-          {/* Centered Classic Serif Title matching reference image */}
-          <h3 className="font-serif text-[26px] sm:text-[28px] font-normal text-[#1E241E] tracking-tight text-center leading-tight">
+          {/* Same readable sans font across website, balanced with store palette */}
+          <h3 className="font-sans text-2xl font-bold text-brand-secondary tracking-tight text-center leading-tight">
             {modalTitle}
           </h3>
 
           {user ? (
             <div className="space-y-4 pt-1">
               {successMessage && (
-                <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2 animate-fadeIn">
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium flex items-center gap-2 animate-fadeIn">
                   <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
                   <span>{successMessage}</span>
                 </div>
               )}
 
-              <div className="flex bg-[#EAE4D9] p-1 rounded-lg border border-[#DDD7CD]">
+              <div className="flex bg-brand-surface p-1 rounded-lg border border-brand-border">
                 <button
                   type="button"
                   onClick={() => {
                     setAccountTab('profile');
                     setSecurityFeedback({ type: '', text: '' });
                   }}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                     accountTab === 'profile'
-                      ? 'bg-[#FAF8F4] text-[#1E241E] shadow-xs'
-                      : 'text-[#5E635D] hover:text-[#1E241E]'
+                      ? 'bg-brand-card text-brand-secondary shadow-xs'
+                      : 'text-brand-muted hover:text-brand-secondary'
                   }`}
                 >
                   <User className="w-3.5 h-3.5" />
@@ -352,10 +354,10 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="button"
                   onClick={() => setAccountTab('security')}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                     accountTab === 'security'
-                      ? 'bg-[#FAF8F4] text-[#1E241E] shadow-xs'
-                      : 'text-[#5E635D] hover:text-[#1E241E]'
+                      ? 'bg-brand-card text-brand-secondary shadow-xs'
+                      : 'text-brand-muted hover:text-brand-secondary'
                   }`}
                 >
                   <KeyRound className="w-3.5 h-3.5" />
@@ -364,15 +366,15 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
               </div>
 
               {accountTab === 'profile' ? (
-                <div className="bg-[#FAF8F4] p-4 rounded-xl border border-[#DDD7CD] space-y-3">
-                  <div className="flex items-center justify-between pb-3 border-b border-[#E7E1D7]">
+                <div className="bg-brand-card p-4 rounded-xl border border-brand-border space-y-3">
+                  <div className="flex items-center justify-between pb-3 border-b border-brand-border/70">
                     <div className="flex items-center gap-3 min-w-0">
-                      <UserAvatar user={user} size="md" fallbackClassName="bg-[#222B22] text-white" />
+                      <UserAvatar user={user} size="md" fallbackClassName="bg-brand-primary text-brand-cream" />
                       <div className="min-w-0">
-                        <h4 className="text-sm font-semibold text-[#1E241E] truncate">
+                        <h4 className="text-sm font-bold text-brand-secondary truncate">
                           {user.fullName}
                         </h4>
-                        <p className="text-xs text-[#6E736C] truncate">
+                        <p className="text-xs text-brand-muted truncate">
                           {user.shopName || 'Customer'}
                         </p>
                       </div>
@@ -389,7 +391,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                         setProfileFeedback({ type: '', text: '' });
                         setIsEditingProfile((prev) => !prev);
                       }}
-                      className="text-[11px] font-medium text-[#222B22] hover:bg-[#EAE4D9] bg-[#F5F1EA] px-2.5 py-1 rounded-md border border-[#DDD7CD] flex items-center gap-1 cursor-pointer transition-colors"
+                      className="text-[11px] font-semibold text-brand-primary hover:bg-brand-surface bg-brand-cream px-2.5 py-1 rounded-md border border-brand-border flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Edit3 className="w-3 h-3" />
                       <span>{isEditingProfile ? 'Cancel' : 'Edit'}</span>
@@ -398,7 +400,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                   {profileFeedback.text && (
                     <div
-                      className={`p-2.5 rounded-lg border text-xs flex items-center gap-2 ${
+                      className={`p-2.5 rounded-lg border text-xs font-medium flex items-center gap-2 ${
                         profileFeedback.type === 'success'
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                           : 'bg-red-50 border-red-200 text-red-700'
@@ -440,50 +442,50 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       className="space-y-2.5"
                     >
                       <div>
-                        <label className="block text-[11px] font-medium text-[#4D524C] mb-1">Full Name *</label>
+                        <label className="block text-[11px] font-semibold text-brand-secondary mb-1">Full Name *</label>
                         <input
                           type="text"
                           value={profileForm.fullName}
                           onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
-                          className="w-full px-3 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22]"
+                          className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary"
                           required
                         />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-medium text-[#4D524C] mb-1">Mobile Number</label>
+                          <label className="block text-[11px] font-semibold text-brand-secondary mb-1">Mobile Number</label>
                           <input
                             type="tel"
                             value={profileForm.mobileNumber}
                             onChange={(e) => setProfileForm({ ...profileForm, mobileNumber: e.target.value })}
                             placeholder="10-digit mobile"
-                            className="w-full px-3 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22]"
+                            className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-medium text-[#4D524C] mb-1">Business Name</label>
+                          <label className="block text-[11px] font-semibold text-brand-secondary mb-1">Business Name</label>
                           <input
                             type="text"
                             value={profileForm.shopName}
                             onChange={(e) => setProfileForm({ ...profileForm, shopName: e.target.value })}
                             placeholder="Optional"
-                            className="w-full px-3 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22]"
+                            className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary"
                           />
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#4D524C] mb-1">Address</label>
+                        <label className="block text-[11px] font-semibold text-brand-secondary mb-1">Address</label>
                         <textarea
                           rows={2}
                           value={profileForm.deliveryAddress}
                           onChange={(e) => setProfileForm({ ...profileForm, deliveryAddress: e.target.value })}
-                          className="w-full px-3 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22] resize-none"
+                          className="w-full px-3 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary resize-none"
                         />
                       </div>
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        className="w-full py-2.5 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                       >
                         {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         <span>{isSubmitting ? 'Saving...' : 'Save Profile Changes'}</span>
@@ -492,27 +494,27 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-[#7B7F79] block text-[11px]">Email</span>
-                        <span className="font-medium text-[#1E241E] truncate block">{user.email || 'None'}</span>
+                        <span className="text-brand-muted block text-[11px] font-medium">Email</span>
+                        <span className="font-semibold text-brand-text truncate block">{user.email || 'None'}</span>
                       </div>
                       <div>
-                        <span className="text-[#7B7F79] block text-[11px]">Mobile</span>
-                        <span className="font-medium text-[#1E241E] font-mono">{user.mobileNumber || 'Not provided'}</span>
+                        <span className="text-brand-muted block text-[11px] font-medium">Mobile</span>
+                        <span className="font-semibold text-brand-text font-mono">{user.mobileNumber || 'Not provided'}</span>
                       </div>
                       <div className="sm:col-span-2">
-                        <span className="text-[#7B7F79] block text-[11px]">Address</span>
-                        <span className="font-medium text-[#1E241E]">{user.deliveryAddress || 'Not provided'}</span>
+                        <span className="text-brand-muted block text-[11px] font-medium">Address</span>
+                        <span className="font-semibold text-brand-text">{user.deliveryAddress || 'Not provided'}</span>
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                <form onSubmit={handleAccountPasswordChange} className="bg-[#FAF8F4] p-4 rounded-xl border border-[#DDD7CD] space-y-3">
+                <form onSubmit={handleAccountPasswordChange} className="bg-brand-card p-4 rounded-xl border border-brand-border space-y-3">
                   <div>
-                    <h4 className="text-xs font-semibold text-[#1E241E]">
+                    <h4 className="text-xs font-bold text-brand-secondary">
                       {user.hasPassword !== false ? 'Change Password' : 'Set Account Password'}
                     </h4>
-                    <p className="text-[11px] text-[#6E736C]">
+                    <p className="text-[11px] text-brand-muted">
                       {user.hasPassword !== false
                         ? 'Update the password for your store account.'
                         : 'Add a password so you can sign in with email as well as Google.'}
@@ -521,7 +523,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                   {securityFeedback.text && (
                     <div
-                      className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
+                      className={`p-2.5 rounded-lg border text-xs font-medium flex items-start gap-2 ${
                         securityFeedback.type === 'success'
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                           : 'bg-red-50 border-red-200 text-red-700'
@@ -538,20 +540,20 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                   {user.hasPassword !== false && (
                     <div className="relative">
-                      <Lock className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                      <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                       <input
                         type={showAccountPass ? 'text' : 'password'}
                         autoComplete="current-password"
                         value={currAccountPass}
                         onChange={(e) => setCurrAccountPass(e.target.value)}
                         placeholder="Current password"
-                        className="w-full pl-9 pr-9 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22]"
+                        className="w-full pl-9 pr-9 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowAccountPass(!showAccountPass)}
-                        className="absolute right-2.5 top-2 text-[#6E736C] hover:text-[#1E241E] cursor-pointer"
+                        className="absolute right-2.5 top-2 text-brand-muted hover:text-brand-secondary cursor-pointer"
                         aria-label={showAccountPass ? 'Hide password' : 'Show password'}
                       >
                         {showAccountPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -560,27 +562,27 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   )}
 
                   <div className="relative">
-                    <Lock className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                    <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                     <input
                       type={showAccountPass ? 'text' : 'password'}
                       autoComplete="new-password"
                       value={newAccountPass}
                       onChange={(e) => setNewAccountPass(e.target.value)}
                       placeholder="New password (min 6 characters)"
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22]"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary"
                       required
                     />
                   </div>
 
                   <div className="relative">
-                    <Lock className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                    <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                     <input
                       type={showAccountPass ? 'text' : 'password'}
                       autoComplete="new-password"
                       value={confirmAccountPass}
                       onChange={(e) => setConfirmAccountPass(e.target.value)}
                       placeholder="Confirm new password"
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] focus:outline-none focus:border-[#222B22]"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-brand-border rounded-lg text-xs text-brand-text focus:outline-none focus:border-brand-primary"
                       required
                     />
                   </div>
@@ -588,7 +590,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    className="w-full py-2.5 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
                     {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>
@@ -609,7 +611,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     await logoutCustomer();
                     onClose();
                   }}
-                  className="px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Log Out</span>
@@ -617,7 +619,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-5 py-2 bg-[#222B22] hover:bg-[#2E382E] text-white text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                  className="px-5 py-2 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                 >
                   Done
                 </button>
@@ -627,7 +629,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
             <div className="space-y-3.5">
               {/* Error Notification */}
               {(localError || authError) && (
-                <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs flex items-start gap-2 animate-fadeIn">
+                <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium flex items-start gap-2 animate-fadeIn">
                   <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-600 mt-0.5" />
                   <span>{localError || authError}</span>
                 </div>
@@ -635,23 +637,23 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
               {/* Success Notification */}
               {successMessage && (
-                <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-start gap-2 animate-fadeIn">
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium flex items-start gap-2 animate-fadeIn">
                   <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 mt-0.5" />
                   <span>{successMessage}</span>
                 </div>
               )}
 
-              {/* 1. SIGN IN FORM — Matches uploaded Image 1 layout & colors cleanly */}
+              {/* 1. SIGN IN FORM — Exact reference layout in Super Mashala font & palette */}
               {mode === 'login' && (
                 <div className="space-y-3.5">
                   <button
                     type="button"
                     onClick={handleGoogleSignIn}
                     disabled={isGoogleLoading}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-[#FAF8F4] text-[#1E241E] text-sm font-medium rounded-lg border border-[#DDD7CD] flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
+                    className="w-full py-2.5 px-4 bg-white hover:bg-brand-card text-brand-text text-sm font-medium rounded-lg border border-brand-border flex items-center justify-center gap-2.5 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
                   >
                     {isGoogleLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-[#222B22]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-primary" />
                     ) : (
                       <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -664,9 +666,9 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   </button>
 
                   <div className="flex items-center gap-3">
-                    <div className="flex-1 border-t border-[#E2DDD4]" />
-                    <span className="text-xs text-[#7B7F79]">or</span>
-                    <div className="flex-1 border-t border-[#E2DDD4]" />
+                    <div className="flex-1 border-t border-brand-border" />
+                    <span className="text-xs font-medium text-brand-muted">or</span>
+                    <div className="flex-1 border-t border-brand-border" />
                   </div>
 
                   <form onSubmit={handleLoginSubmit} className="space-y-3">
@@ -693,7 +695,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       <button
                         type="button"
                         onClick={() => setShowLoginPassword(!showLoginPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E736C] hover:text-[#1E241E] cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-secondary cursor-pointer"
                         aria-label="Toggle password visibility"
                       >
                         {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -709,7 +711,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                           setLocalError('');
                           setSuccessMessage('');
                         }}
-                        className="text-xs text-[#222B22] underline hover:opacity-80 cursor-pointer"
+                        className="text-xs font-medium text-brand-primary underline hover:text-brand-primary-dark cursor-pointer"
                       >
                         Forgot Password?
                       </button>
@@ -718,7 +720,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                      className={primaryButtonClass}
                     >
                       {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                       <span>{isSubmitting ? 'Signing in...' : 'Sign in'}</span>
@@ -733,7 +735,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                         setLocalError('');
                         setSuccessMessage('');
                       }}
-                      className="text-xs text-[#222B22] underline hover:opacity-80 cursor-pointer"
+                      className="text-xs font-semibold text-brand-primary underline hover:text-brand-primary-dark cursor-pointer"
                     >
                       Create New Account
                     </button>
@@ -748,10 +750,10 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     type="button"
                     onClick={handleGoogleSignIn}
                     disabled={isGoogleLoading}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-[#FAF8F4] text-[#1E241E] text-sm font-medium rounded-lg border border-[#DDD7CD] flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
+                    className="w-full py-2.5 px-4 bg-white hover:bg-brand-card text-brand-text text-sm font-medium rounded-lg border border-brand-border flex items-center justify-center gap-2.5 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
                   >
                     {isGoogleLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-[#222B22]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-primary" />
                     ) : (
                       <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -764,14 +766,14 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   </button>
 
                   <div className="flex items-center gap-3">
-                    <div className="flex-1 border-t border-[#E2DDD4]" />
-                    <span className="text-xs text-[#7B7F79]">or</span>
-                    <div className="flex-1 border-t border-[#E2DDD4]" />
+                    <div className="flex-1 border-t border-brand-border" />
+                    <span className="text-xs font-medium text-brand-muted">or</span>
+                    <div className="flex-1 border-t border-brand-border" />
                   </div>
 
                   <form onSubmit={handleRegisterSubmit} className="space-y-2.5 max-h-[52vh] overflow-y-auto pr-0.5">
                     <div className="relative">
-                      <User className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                      <User className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                       <input
                         type="text"
                         value={regData.fullName}
@@ -783,7 +785,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     </div>
 
                     <div className="relative">
-                      <Mail className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                      <Mail className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                       <input
                         type="email"
                         value={regData.email}
@@ -796,7 +798,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div className="relative">
-                        <Phone className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                        <Phone className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                         <input
                           type="tel"
                           value={regData.mobileNumber}
@@ -808,7 +810,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       </div>
 
                       <div className="relative">
-                        <Building2 className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                        <Building2 className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                         <input
                           type="text"
                           value={regData.shopName}
@@ -821,7 +823,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div className="relative">
-                        <Lock className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                        <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                         <input
                           type={showRegPassword ? 'text' : 'password'}
                           value={regData.password}
@@ -833,14 +835,14 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                         <button
                           type="button"
                           onClick={() => setShowRegPassword(!showRegPassword)}
-                          className="absolute right-2.5 top-2 text-[#6E736C] hover:text-[#1E241E]"
+                          className="absolute right-2.5 top-2 text-brand-muted hover:text-brand-secondary"
                         >
                           {showRegPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
                       </div>
 
                       <div className="relative">
-                        <Lock className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                        <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                         <input
                           type={showRegConfirmPassword ? 'text' : 'password'}
                           value={regData.confirmPassword}
@@ -852,7 +854,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                         <button
                           type="button"
                           onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
-                          className="absolute right-2.5 top-2 text-[#6E736C] hover:text-[#1E241E]"
+                          className="absolute right-2.5 top-2 text-brand-muted hover:text-brand-secondary"
                         >
                           {showRegConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
@@ -860,20 +862,20 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     </div>
 
                     <div className="relative">
-                      <MapPin className="w-3.5 h-3.5 text-[#7B7F79] absolute left-3 top-2.5" />
+                      <MapPin className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-2.5" />
                       <textarea
                         value={regData.deliveryAddress}
                         onChange={(e) => setRegData({ ...regData, deliveryAddress: e.target.value })}
                         rows={2}
                         placeholder="Delivery Address"
-                        className="w-full pl-9 pr-3 py-2 bg-[#FAF8F4] border border-[#DDD7CD] rounded-lg text-xs text-[#1E241E] placeholder:text-[#7B7F79] focus:outline-none focus:border-[#222B22] resize-none"
+                        className="w-full pl-9 pr-3 py-2 bg-brand-card border border-brand-border rounded-lg text-xs text-brand-text placeholder:text-brand-muted focus:outline-none focus:border-brand-primary resize-none"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                      className={primaryButtonClass}
                     >
                       {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                       <span>{isSubmitting ? 'Creating Account...' : 'Create Account'}</span>
@@ -888,7 +890,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                         setLocalError('');
                         setSuccessMessage('');
                       }}
-                      className="text-xs text-[#222B22] underline hover:opacity-80 cursor-pointer"
+                      className="text-xs font-semibold text-brand-primary underline hover:text-brand-primary-dark cursor-pointer"
                     >
                       Already have an account? Sign in
                     </button>
@@ -908,7 +910,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       if (setAuthError) setAuthError(null);
                       if (setIsInvalidResetLink) setIsInvalidResetLink(false);
                     }}
-                    className="flex items-center gap-1.5 text-xs font-medium text-[#222B22] underline hover:opacity-80 cursor-pointer"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-brand-primary underline hover:text-brand-primary-dark cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Back to Sign In</span>
@@ -926,7 +928,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    className={primaryButtonClass}
                   >
                     {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{isSubmitting ? 'Sending...' : 'Send Password Reset Link'}</span>
@@ -949,7 +951,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     <button
                       type="button"
                       onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E736C] hover:text-[#1E241E]"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-secondary"
                     >
                       {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -967,7 +969,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-2.5 bg-[#222B22] hover:bg-[#2E382E] text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    className={primaryButtonClass}
                   >
                     {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{isSubmitting ? 'Updating...' : 'Update Password'}</span>

@@ -122,10 +122,10 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
                 <button
                   type="button"
                   onClick={onOpenAdminLogin}
-                  className="text-brand-cream/45 hover:text-brand-gold transition-colors duration-200 flex items-center gap-1.5 text-[11px] cursor-pointer"
+                  className="text-brand-cream/85 hover:text-brand-gold transition-colors duration-200 flex items-center gap-1.5 text-[11px] cursor-pointer"
                   title="Owner & Admin Only"
                 >
-                  <Lock className="w-3 h-3 text-brand-gold/60" />
+                  <Lock className="w-3 h-3 text-brand-gold" />
                   <span>Owner Login</span>
                 </button>
               </li>
@@ -155,7 +155,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
                 <Mail className="w-4 h-4 text-brand-gold flex-shrink-0" />
                 <span>orders@supermashala.com</span>
               </li>
-              <li className="pt-2 text-[11px] text-brand-cream/65">
+              <li className="pt-2 text-[11px] text-brand-cream/85">
                 Operating Hours: 8:00 AM – 8:00 PM (Mon - Sat)
               </li>
             </ul>
@@ -163,13 +163,13 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 border-t border-brand-border/20 flex flex-col sm:flex-row items-center justify-between text-xs text-brand-cream/65 gap-4">
+        <div className="pt-8 border-t border-brand-border/20 flex flex-col sm:flex-row items-center justify-between text-xs text-brand-cream/85 gap-4">
           <p>© {new Date().getFullYear()} SUPER MASHALA &amp; DRY FRUITS. All rights reserved.</p>
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={onOpenAdminLogin}
-              className="text-[11px] text-brand-cream/35 hover:text-brand-cream/75 transition-colors cursor-pointer"
+              className="text-[11px] text-brand-cream/80 hover:text-brand-gold transition-colors cursor-pointer"
             >
               Management Portal
             </button>
