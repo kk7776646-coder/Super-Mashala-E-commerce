@@ -10,3 +10,13 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: true,
   },
 });
+
+// Dedicated ephemeral client for Owner/Admin OTP using the exact same project URL & key,
+// isolated so admin signInWithOtp / verifyOtp never alters customer sessions in localStorage.
+export const supabaseAdmin = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+});

@@ -39,6 +39,11 @@ class AdminOtpVerifyPayload(BaseModel):
     token: Optional[str] = None
     otp: Optional[str] = None
 
+class AdminOtpAuthorizePayload(BaseModel):
+    accessToken: str
+    refreshToken: Optional[str] = ""
+    expiresAt: Optional[Any] = None
+
 class AdminRefreshSessionPayload(BaseModel):
     refreshToken: str
 

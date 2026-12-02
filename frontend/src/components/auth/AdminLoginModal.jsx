@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -6,12 +6,17 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
   const { sendAdminOtp, verifyAdminOtp, adminAuthError, setAdminAuthError } = useAuth();
 
   const [ownerEmail, setOwnerEmail] = useState('');
+  const [otpTargetEmail, setOtpTargetEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
+
+  // Synchronous locks prevent rapid double-clicks / double Enter submits from firing twice
+  const sendingLockRef = useRef(false);
+  const verifyingLockRef = useRef(false);
 
   // Countdowns in seconds
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -24,7 +29,10 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
       setInfoMsg('');
       if (setAdminAuthError) setAdminAuthError(null);
     } else {
+      sendingLockRef.current = false;
+      verifyingLockRef.current = false;
       setOtpCode('');
+      setOtpTargetEmail('');
       setOtpSent(false);
       setResendCooldown(0);
       setOtpExpirySeconds(0);
@@ -49,36 +57,58 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
+  const handleEmailChange = (e) => {
+    const nextVal = e.target.value;
+    setOwnerEmail(nextVal);
+    if (otpSent && nextVal.trim().toLowerCase() !== otpTargetEmail) {
+      setOtpSent(false);
+      setOtpTargetEmail('');
+      setOtpCode('');
+      setInfoMsg('');
+      setErrorMsg('');
+    }
+  };
+
   const handleSendOtp = async (e) => {
     if (e) e.preventDefault();
+    if (sendingLockRef.current || isSending || resendCooldown > 0) return;
+
     const cleanEmail = ownerEmail.trim().toLowerCase();
     if (!cleanEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
       setErrorMsg('Please enter a valid registered owner email.');
       return;
     }
 
+    sendingLockRef.current = true;
     setIsSending(true);
     setErrorMsg('');
     setInfoMsg('');
 
-    const res = await sendAdminOtp(cleanEmail);
-    setIsSending(false);
-
-    if (res.success) {
-      setOwnerEmail(cleanEmail);
-      setOtpSent(true);
-      setResendCooldown(res.cooldownSeconds || 60);
-      setOtpExpirySeconds(res.expiresInSeconds || 300);
-      setInfoMsg(res.message || 'Verification code sent to your email.');
-    } else {
-      setErrorMsg(res.error || 'Unable to send verification code. Please check configuration and try again.');
+    try {
+      const res = await sendAdminOtp(cleanEmail);
+      if (res.success) {
+        setOwnerEmail(cleanEmail);
+        setOtpTargetEmail(cleanEmail);
+        setOtpCode(''); // Clear any outdated OTP so user enters the newest 6-digit code
+        setOtpSent(true);
+        setResendCooldown(res.cooldownSeconds || 60);
+        setOtpExpirySeconds(res.expiresInSeconds || 300);
+        setInfoMsg(res.message || 'Verification code sent to your email.');
+      } else {
+        setErrorMsg(res.error || 'Unable to send verification code. Please check configuration and try again.');
+      }
+    } finally {
+      sendingLockRef.current = false;
+      setIsSending(false);
     }
   };
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
-    const cleanEmail = ownerEmail.trim().toLowerCase();
-    const cleanOtp = otpCode.replace(/\D/g, '').slice(0, 6);
+    if (verifyingLockRef.current || isVerifying) return;
+
+    const cleanEmail = (otpTargetEmail || ownerEmail).trim().toLowerCase();
+    const cleanOtp = otpCode.trim().replace(/\D/g, '').slice(0, 6);
 
     if (!cleanEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
       setErrorMsg('Please enter your registered owner email.');
@@ -93,21 +123,25 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
       return;
     }
 
+    verifyingLockRef.current = true;
     setIsVerifying(true);
     setErrorMsg('');
 
-    const res = await verifyAdminOtp(cleanEmail, cleanOtp);
-    setIsVerifying(false);
-
-    if (res.success) {
-      setInfoMsg('Verified! Opening dashboard...');
-      setOtpCode('');
-      setTimeout(() => {
-        onClose();
-        if (onAdminSuccess) onAdminSuccess();
-      }, 300);
-    } else {
-      setErrorMsg(res.error || 'Invalid, expired, or unauthorized verification code.');
+    try {
+      const res = await verifyAdminOtp(cleanEmail, cleanOtp);
+      if (res.success) {
+        setInfoMsg('Verified! Opening dashboard...');
+        setOtpCode('');
+        setTimeout(() => {
+          onClose();
+          if (onAdminSuccess) onAdminSuccess();
+        }, 300);
+      } else {
+        setErrorMsg(res.error || 'Unable to verify code. Please check the error details and try again.');
+      }
+    } finally {
+      verifyingLockRef.current = false;
+      setIsVerifying(false);
     }
   };
 
@@ -161,7 +195,7 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
             <input
               type="email"
               value={ownerEmail}
-              onChange={(e) => setOwnerEmail(e.target.value)}
+              onChange={handleEmailChange}
               placeholder="Owner email"
               autoComplete="email"
               className={inputClass}

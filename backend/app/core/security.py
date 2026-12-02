@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -12,6 +13,8 @@ from jose import jwt, JWTError, ExpiredSignatureError
 import httpx
 
 from .config import settings
+
+logger = logging.getLogger("super_mashala.security")
 
 security_bearer = HTTPBearer(auto_error=False)
 
@@ -293,36 +296,47 @@ def supabase_send_email_otp(email: str) -> None:
     if resp.status_code not in (200, 204):
         err_code = ""
         err_msg = ""
+        raw_err = ""
         try:
             err_json = resp.json()
             err_code = (err_json.get("error_code") or "").lower()
-            err_msg = (err_json.get("msg") or err_json.get("error_description") or "").lower()
+            err_msg = (err_json.get("msg") or err_json.get("error_description") or err_json.get("message") or "").strip()
+            raw_err = json.dumps(err_json)
         except Exception:
-            pass
+            raw_err = (resp.text or "")[:300]
 
-        if resp.status_code == 429 or "rate_limit" in err_code or "over_email" in err_code or "seconds" in err_msg:
+        logger.warning(
+            "Supabase /auth/v1/otp failed: status=%s email=%s code=%s payload=%s",
+            resp.status_code,
+            clean_email,
+            err_code or "unknown",
+            raw_err,
+        )
+        err_msg_lower = err_msg.lower()
+
+        if resp.status_code == 429 or "rate_limit" in err_code or "over_email" in err_code or "seconds" in err_msg_lower:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Email rate limit reached on authentication provider. Please wait a few minutes (or configure Custom SMTP in Supabase).",
+                detail=f"Email rate limit reached ({err_code or resp.status_code}): {err_msg or 'Please wait a few minutes or verify Custom SMTP settings.'}",
             )
-        if "email_address_invalid" in err_code or "is invalid" in err_msg:
+        if "email_address_invalid" in err_code or "is invalid" in err_msg_lower:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This email address cannot receive OTP emails via Supabase default mail. Verify the email address or configure Custom SMTP in Supabase Dashboard.",
+                detail=f"Unable to deliver OTP email ({err_code or resp.status_code}): {err_msg or 'Verify the email address or Custom SMTP settings.'}",
             )
-        if "signups not allowed" in err_msg or "user not found" in err_msg:
+        if "signups not allowed" in err_msg_lower or "user not found" in err_msg_lower or "otp_disabled" in err_code:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="This email does not have an active user account in Supabase Authentication.",
+                detail=f"OTP sign-in blocked ({err_code or resp.status_code}): {err_msg or 'This email does not have an enabled user account in Supabase Authentication.'}",
             )
-        if "email_provider_disabled" in err_code or "otp_disabled" in err_code:
+        if "email_provider_disabled" in err_code:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Email OTP sign-in is disabled in Supabase Authentication settings.",
             )
         raise HTTPException(
             status_code=resp.status_code if 400 <= resp.status_code < 500 else status.HTTP_502_BAD_GATEWAY,
-            detail=_extract_supabase_error(resp, "Unable to send OTP verification email."),
+            detail=f"Supabase OTP send failed ({err_code or resp.status_code}): {err_msg or _extract_supabase_error(resp, 'Unable to send OTP verification email.')}",
         )
 
 
@@ -347,26 +361,38 @@ def supabase_verify_email_otp(email: str, otp_code: str) -> Dict[str, Any]:
     if resp.status_code != 200:
         err_code = ""
         err_msg = ""
+        raw_err = ""
         try:
             err_json = resp.json()
             err_code = (err_json.get("error_code") or "").lower()
-            err_msg = (err_json.get("msg") or err_json.get("error_description") or "").lower()
+            err_msg = (err_json.get("msg") or err_json.get("error_description") or err_json.get("message") or "").strip()
+            raw_err = json.dumps(err_json)
         except Exception:
-            pass
+            raw_err = (resp.text or "")[:300]
+
+        logger.warning(
+            "Supabase /auth/v1/verify failed: status=%s email=%s code=%s payload=%s",
+            resp.status_code,
+            clean_email,
+            err_code or "unknown",
+            raw_err,
+        )
+        err_msg_lower = err_msg.lower()
 
         if resp.status_code == 429 or "rate_limit" in err_code:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many verification attempts. Please wait before trying again.",
+                detail=f"Too many verification attempts ({err_code or resp.status_code}): {err_msg or 'Please wait before trying again.'}",
             )
-        if "expired" in err_code or "expired" in err_msg or "invalid" in err_msg or "otp_expired" in err_code:
+        if "otp_expired" in err_code or "expired" in err_msg_lower or "invalid" in err_msg_lower:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid, expired, or already-used verification code. Please request a new code.",
+                detail=f"Verification failed ({err_code or resp.status_code}): {err_msg or 'Token has expired, is invalid, or was already used.'} If you requested multiple emails, use the newest 6-digit code.",
             )
+        http_code = resp.status_code if 400 <= resp.status_code < 500 else status.HTTP_502_BAD_GATEWAY
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid, expired, or already-used verification code.",
+            status_code=http_code,
+            detail=f"Supabase OTP verification error ({err_code or resp.status_code}): {err_msg or _extract_supabase_error(resp, 'Verification failed.')}",
         )
 
     data = resp.json()
@@ -607,6 +633,34 @@ def supabase_get_admin_record(
                     "is_active": bool(row.get("is_active") is True),
                     "created_at": row.get("created_at"),
                 }
+    except Exception:
+        return None
+    return None
+
+
+def supabase_admin_user_exists(auth_user_id: str, email: str = "") -> Optional[bool]:
+    """
+    Confirm via Supabase Admin Auth API that auth_user_id actually exists in auth.users
+    and matches the expected email. Returns None if service-role key is not configured or request fails.
+    """
+    clean_uid = (auth_user_id or "").strip().lower()
+    clean_email = (email or "").strip().lower()
+    supabase_url = settings.effective_supabase_url
+    headers = _supabase_service_headers()
+    if not supabase_url or not headers or not _UUID_RE.match(clean_uid):
+        return None
+    try:
+        with httpx.Client(timeout=6.0) as client:
+            resp = client.get(f"{supabase_url}/auth/v1/admin/users/{clean_uid}", headers=headers)
+            if resp.status_code == 404:
+                return False
+            if resp.status_code != 200:
+                return None
+            user_data = resp.json()
+            auth_email = (user_data.get("email") or "").strip().lower()
+            if clean_email and auth_email != clean_email:
+                return False
+            return True
     except Exception:
         return None
     return None

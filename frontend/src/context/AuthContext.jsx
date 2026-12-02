@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { supabase } from '../config/supabase';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { supabase, supabaseAdmin } from '../config/supabase';
 import { API_BASE } from '../config/api';
 
 const AuthContext = createContext(null);
@@ -582,80 +582,173 @@ export const AuthProvider = ({ children }) => {
   };
 
   // 9. Admin Email OTP Authentication (Passwordless & strictly isolated from Customer session)
+  const adminOtpSendLockRef = useRef(false);
+  const adminOtpVerifyLockRef = useRef(false);
+
   const sendAdminOtp = async (email) => {
+    if (adminOtpSendLockRef.current) {
+      return { success: false, error: 'An OTP request is already in progress. Please wait.' };
+    }
+    adminOtpSendLockRef.current = true;
     setAdminAuthError(null);
+
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail) {
+      adminOtpSendLockRef.current = false;
       const msg = 'Please enter your registered administrator email address.';
       setAdminAuthError(msg);
       return { success: false, error: msg };
     }
 
     try {
-      const response = await fetch(`${API_BASE}/api/admin/auth/otp/send`, {
+      // Step 1: Verify active admin status & rate limits server-side before triggering OTP delivery
+      const precheckRes = await fetch(`${API_BASE}/api/admin/auth/otp/precheck`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail }),
       });
-      const data = await response.json();
-      if (response.ok && data.success) {
-        return {
-          success: true,
-          message: data.message,
-          cooldownSeconds: data.cooldownSeconds || 60,
-          expiresInSeconds: data.expiresInSeconds || 300,
-        };
+      const precheckData = await precheckRes.json().catch(() => ({}));
+      if (!precheckRes.ok) {
+        const errMsg = precheckData.detail || `Unable to validate administrator email (${precheckRes.status}).`;
+        console.error('[Admin OTP Send] Backend precheck failed:', { status: precheckRes.status, detail: errMsg });
+        setAdminAuthError(errMsg);
+        return { success: false, error: errMsg };
       }
-      const errorMsg = data.detail || 'Unable to send verification code. Please try again.';
-      setAdminAuthError(errorMsg);
-      return { success: false, error: errorMsg };
-    } catch {
+
+      // Step 2: Send 6-digit OTP via isolated Supabase client (same URL & key, shouldCreateUser: false)
+      const { error: otpError } = await supabaseAdmin.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: false,
+        },
+      });
+
+      if (otpError) {
+        console.error('[Admin OTP Send] Supabase Auth error:', {
+          status: otpError.status,
+          code: otpError.code,
+          message: otpError.message,
+        });
+        const diagnosticMsg = otpError.code
+          ? `Unable to send OTP (${otpError.code}): ${otpError.message}`
+          : otpError.message || 'Unable to send verification code. Please check configuration.';
+        setAdminAuthError(diagnosticMsg);
+        return { success: false, error: diagnosticMsg };
+      }
+
+      return {
+        success: true,
+        message: `A 6-digit verification code has been sent to ${cleanEmail}. Use the newest email received.`,
+        cooldownSeconds: precheckData.cooldownSeconds || 60,
+        expiresInSeconds: precheckData.expiresInSeconds || 300,
+      };
+    } catch (err) {
+      console.error('[Admin OTP Send] Unexpected error:', err);
       const msg = 'Verification service is currently unavailable. Please try again.';
       setAdminAuthError(msg);
       return { success: false, error: msg };
+    } finally {
+      adminOtpSendLockRef.current = false;
     }
   };
 
   const verifyAdminOtp = async (email, otp) => {
+    if (adminOtpVerifyLockRef.current) {
+      return { success: false, error: 'Verification is already in progress. Please wait.' };
+    }
+    adminOtpVerifyLockRef.current = true;
     setAdminAuthError(null);
+
     const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanOtp = (otp || '').replace(/\D/g, '').slice(0, 6);
+    const cleanOtp = (otp || '').trim().replace(/\D/g, '').slice(0, 6);
     if (!cleanEmail || cleanOtp.length !== 6) {
+      adminOtpVerifyLockRef.current = false;
       const msg = 'Please enter the 6-digit verification code sent to your email.';
       setAdminAuthError(msg);
       return { success: false, error: msg };
     }
 
     try {
-      const response = await fetch(`${API_BASE}/api/admin/auth/otp/verify`, {
+      // Step 1: Verify Email OTP directly via the exact same isolated Supabase client
+      const { data: otpData, error: otpError } = await supabaseAdmin.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanOtp,
+        type: 'email',
+      });
+
+      if (otpError) {
+        console.error('[Admin OTP Verify] Supabase Auth error:', {
+          status: otpError.status,
+          code: otpError.code,
+          message: otpError.message,
+          email: cleanEmail,
+        });
+
+        let errorMsg = otpError.message || 'Verification failed.';
+        if (otpError.code === 'otp_expired') {
+          errorMsg = `Verification failed (${otpError.code}): ${otpError.message}. If you clicked Resend OTP or opened an email link, only the latest unused 6-digit code works.`;
+        } else if (otpError.status === 429 || String(otpError.code || '').includes('rate_limit')) {
+          errorMsg = `Too many verification attempts (${otpError.code || otpError.status}): ${otpError.message}`;
+        } else if (otpError.code) {
+          errorMsg = `Verification error (${otpError.code}): ${otpError.message}`;
+        }
+
+        setAdminAuthError(errorMsg);
+        return { success: false, error: errorMsg, code: otpError.code || '' };
+      }
+
+      const accessToken = otpData?.session?.access_token;
+      const refreshToken = otpData?.session?.refresh_token || '';
+      const expiresAt = otpData?.session?.expires_at || null;
+      if (!accessToken) {
+        const msg = 'Supabase OTP verification did not return an authenticated session.';
+        console.error('[Admin OTP Verify] Missing session access_token in verifyOtp response');
+        setAdminAuthError(msg);
+        return { success: false, error: msg };
+      }
+
+      // Step 2: Enforce server-side public.admin authorization by verified Supabase user UUID + is_active
+      let authRes = await fetch(`${API_BASE}/api/admin/auth/otp/authorize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, token: cleanOtp }),
+        body: JSON.stringify({ accessToken, refreshToken, expiresAt }),
       });
-      const data = await response.json();
-      if (response.ok && data.success) {
+
+      // Graceful fallback to existing strict session verification during rolling backend deploy
+      if (authRes.status === 404) {
+        authRes = await fetch(`${API_BASE}/api/admin/auth/session`, {
+          headers: { 'X-Admin-Token': accessToken },
+        });
+      }
+
+      const authData = await authRes.json().catch(() => ({}));
+      if (authRes.ok && authData.success && authData.admin) {
         setAdminUser({
-          id: data.admin.id,
-          authUserId: data.admin.authUserId,
-          email: data.admin.email,
-          name: data.admin.name || 'Shop Administrator',
+          id: authData.admin.id,
+          authUserId: authData.admin.authUserId,
+          email: authData.admin.email,
+          name: authData.admin.name || 'Shop Administrator',
           role: 'admin',
-          isActive: data.admin.isActive !== false,
-          sessionToken: data.sessionToken,
-          refreshToken: data.refreshToken || '',
-          expiresAt: data.expiresAt || null,
+          isActive: authData.admin.isActive !== false,
+          sessionToken: authData.sessionToken || accessToken,
+          refreshToken: authData.refreshToken || refreshToken,
+          expiresAt: authData.expiresAt || expiresAt,
           authenticatedAt: new Date().toISOString(),
         });
         return { success: true };
       }
 
-      const errorMsg = data.detail || 'Access Denied: Invalid or unauthorized verification code.';
-      setAdminAuthError(errorMsg);
-      return { success: false, error: errorMsg };
-    } catch {
+      const denyMsg = authData.detail || `Access Denied (${authRes.status}): Account is not an active administrator.`;
+      console.error('[Admin OTP Verify] Backend admin authorization rejected:', { status: authRes.status, detail: denyMsg });
+      setAdminAuthError(denyMsg);
+      return { success: false, error: denyMsg };
+    } catch (err) {
+      console.error('[Admin OTP Verify] Unexpected error:', err);
       const msg = 'Verification service is currently unavailable. Please try again.';
       setAdminAuthError(msg);
       return { success: false, error: msg };
+    } finally {
+      adminOtpVerifyLockRef.current = false;
     }
   };
 

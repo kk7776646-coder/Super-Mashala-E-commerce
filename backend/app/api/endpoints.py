@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends, status, Request, Header
-from typing import List, Optional, Any, Dict
+from typing import List, Optional, Any, Dict, Tuple
 import time
 import uuid
 import re
@@ -10,6 +10,7 @@ from ..core.config import settings
 from ..core.security import (
     verify_supabase_token,
     supabase_get_admin_record,
+    supabase_admin_user_exists,
     supabase_send_email_otp,
     supabase_verify_email_otp,
     supabase_refresh_session,
@@ -30,6 +31,7 @@ from ..schemas.all_schemas import (
     CustomerChangePassword,
     AdminOtpSendPayload,
     AdminOtpVerifyPayload,
+    AdminOtpAuthorizePayload,
     AdminRefreshSessionPayload,
     GoogleAuthPayload,
     ProfileSyncPayload,
@@ -382,13 +384,9 @@ def _extract_admin_bearer_token(
     return raw
 
 
-@router.post("/admin/auth/otp/send")
-def admin_send_email_otp(payload: AdminOtpSendPayload):
-    """
-    Verify active administrator status in public.admin, then send a 6-digit Supabase Email OTP
-    via /auth/v1/otp (create_user=False). Never fakes success if Supabase cannot send the email.
-    """
-    clean_email = (payload.email or "").strip().lower()
+def _validate_admin_otp_request(raw_email: str) -> Tuple[str, Dict[str, Any], float, List[float]]:
+    """Validate normalized email, rate limits, active public.admin record, and auth.users UUID alignment."""
+    clean_email = (raw_email or "").strip().lower()
     if not clean_email or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean_email):
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
 
@@ -421,6 +419,107 @@ def admin_send_email_otp(payload: AdminOtpSendPayload):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access Denied: This email is not registered as an active shop administrator.",
         )
+
+    if supabase_admin_user_exists(admin_record["auth_user_id"], clean_email) is False:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin account link mismatch in Supabase Authentication. Verify auth_user_id in public.admin.",
+        )
+
+    return clean_email, admin_record, now, history
+
+
+def _authorize_verified_admin_token(
+    access_token: str,
+    refresh_token: str = "",
+    expires_at: Optional[Any] = None,
+    *,
+    expected_email: str = "",
+    revoked_detail: str = "Access Denied: This account is not an active authorized administrator.",
+) -> Dict[str, Any]:
+    """Cryptographically verify a Supabase access token and strictly authorize against public.admin."""
+    clean_access = (access_token or "").strip()
+    if not clean_access:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication token.")
+
+    claims = verify_supabase_token(clean_access)
+    auth_uid = (claims.get("sub") or claims.get("id") or "").strip().lower() if claims else ""
+    verified_email = (claims.get("email") or "").strip().lower() if claims else ""
+
+    if not claims or not auth_uid or not verified_email:
+        supabase_logout_token(clean_access)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired verification session.",
+        )
+
+    clean_expected = (expected_email or "").strip().lower()
+    if clean_expected and verified_email != clean_expected:
+        supabase_logout_token(clean_access)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Verified account email does not match the requested administrator email.",
+        )
+
+    admin_record = supabase_get_admin_record(
+        auth_user_id=auth_uid,
+        email=verified_email,
+        user_access_token=clean_access,
+    )
+    is_authorized = bool(
+        admin_record
+        and admin_record.get("is_active") is True
+        and admin_record.get("auth_user_id") == auth_uid
+        and admin_record.get("email") == verified_email
+    )
+
+    if not is_authorized:
+        supabase_logout_token(clean_access)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=revoked_detail,
+        )
+
+    return {
+        "success": True,
+        "sessionToken": clean_access,
+        "accessToken": clean_access,
+        "refreshToken": (refresh_token or "").strip(),
+        "expiresAt": expires_at,
+        "admin": {
+            "id": admin_record["id"] or auth_uid,
+            "authUserId": auth_uid,
+            "email": verified_email,
+            "name": admin_record.get("full_name") or "Shop Administrator",
+            "isActive": True,
+            "role": "admin",
+        },
+    }
+
+
+@router.post("/admin/auth/otp/precheck")
+def admin_precheck_email_otp(payload: AdminOtpSendPayload):
+    """
+    Validate an administrator's eligibility in public.admin & rate limits before the client
+    invokes supabaseAdmin.auth.signInWithOtp({ email, options: { shouldCreateUser: false } }).
+    """
+    clean_email, _admin_record, _now, _history = _validate_admin_otp_request(payload.email)
+    return {
+        "success": True,
+        "authorized": True,
+        "email": clean_email,
+        "cooldownSeconds": _ADMIN_OTP_RESEND_COOLDOWN_SECONDS,
+        "expiresInSeconds": _ADMIN_OTP_EXPIRES_SECONDS,
+    }
+
+
+@router.post("/admin/auth/otp/send")
+def admin_send_email_otp(payload: AdminOtpSendPayload):
+    """
+    Verify active administrator status in public.admin, then send a 6-digit Supabase Email OTP
+    via /auth/v1/otp (create_user=False). Never fakes success if Supabase cannot send the email.
+    """
+    clean_email, _admin_record, now, history = _validate_admin_otp_request(payload.email)
 
     # Actually send via Supabase Auth and propagate any delivery error cleanly
     supabase_send_email_otp(clean_email)
@@ -468,55 +567,33 @@ def admin_verify_email_otp(payload: AdminOtpVerifyPayload):
             _ADMIN_OTP_VERIFY_FAILURES[clean_email] = recent_failures
         raise
 
-    access_token = (verified.get("access_token") or "").strip()
-    refresh_token = (verified.get("refresh_token") or "").strip()
-    expires_at = verified.get("expires_at")
-
-    claims = verify_supabase_token(access_token)
-    auth_uid = (claims.get("sub") or claims.get("id") or "").strip().lower() if claims else ""
-    verified_email = (claims.get("email") or "").strip().lower() if claims else ""
-
-    admin_record = (
-        supabase_get_admin_record(
-            auth_user_id=auth_uid,
-            email=verified_email,
-            user_access_token=access_token,
+    try:
+        authorized_session = _authorize_verified_admin_token(
+            verified.get("access_token") or "",
+            refresh_token=verified.get("refresh_token") or "",
+            expires_at=verified.get("expires_at"),
+            expected_email=clean_email,
         )
-        if (auth_uid and verified_email)
-        else None
-    )
-    is_authorized = bool(
-        admin_record
-        and admin_record.get("is_active") is True
-        and admin_record.get("auth_user_id") == auth_uid
-        and admin_record.get("email") == verified_email
-    )
-
-    if not is_authorized:
-        supabase_logout_token(access_token)
+    except HTTPException:
         recent_failures.append(now)
         _ADMIN_OTP_VERIFY_FAILURES[clean_email] = recent_failures
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access Denied: This account is not an active authorized administrator.",
-        )
+        raise
 
     _ADMIN_OTP_VERIFY_FAILURES.pop(clean_email, None)
-    return {
-        "success": True,
-        "sessionToken": access_token,
-        "accessToken": access_token,
-        "refreshToken": refresh_token,
-        "expiresAt": expires_at,
-        "admin": {
-            "id": admin_record["id"] or auth_uid,
-            "authUserId": auth_uid,
-            "email": verified_email,
-            "name": admin_record.get("full_name") or "Shop Administrator",
-            "isActive": True,
-            "role": "admin",
-        },
-    }
+    return authorized_session
+
+
+@router.post("/admin/auth/otp/authorize")
+def admin_authorize_otp_session(payload: AdminOtpAuthorizePayload):
+    """
+    Verify a Supabase session token obtained via supabaseAdmin.auth.verifyOtp() and
+    strictly enforce active administrator membership in public.admin by verified UUID.
+    """
+    return _authorize_verified_admin_token(
+        payload.accessToken,
+        refresh_token=payload.refreshToken or "",
+        expires_at=payload.expiresAt,
+    )
 
 
 @router.post("/admin/auth/refresh")
@@ -527,38 +604,12 @@ def admin_refresh_session(payload: AdminRefreshSessionPayload):
         raise HTTPException(status_code=400, detail="Refresh token is required.")
 
     refreshed = supabase_refresh_session(clean_refresh)
-    access_token = (refreshed.get("access_token") or "").strip()
-    claims = verify_supabase_token(access_token)
-    if not claims or not claims.get("sub") or not claims.get("email"):
-        supabase_logout_token(access_token)
-        raise HTTPException(status_code=401, detail="Invalid refreshed session.")
-
-    uid = claims["sub"].strip().lower()
-    email = claims["email"].strip().lower()
-    admin_record = supabase_get_admin_record(
-        auth_user_id=uid,
-        email=email,
-        user_access_token=access_token,
+    return _authorize_verified_admin_token(
+        refreshed.get("access_token") or "",
+        refresh_token=refreshed.get("refresh_token") or clean_refresh,
+        expires_at=refreshed.get("expires_at"),
+        revoked_detail="Access Denied: Active administrator privileges revoked.",
     )
-    if not admin_record or not admin_record.get("is_active") or admin_record.get("auth_user_id") != uid:
-        supabase_logout_token(access_token)
-        raise HTTPException(status_code=403, detail="Access Denied: Active administrator privileges revoked.")
-
-    return {
-        "success": True,
-        "sessionToken": access_token,
-        "accessToken": access_token,
-        "refreshToken": refreshed.get("refresh_token") or clean_refresh,
-        "expiresAt": refreshed.get("expires_at"),
-        "admin": {
-            "id": admin_record["id"] or uid,
-            "authUserId": uid,
-            "email": email,
-            "name": admin_record.get("full_name") or "Shop Administrator",
-            "isActive": True,
-            "role": "admin",
-        },
-    }
 
 
 @router.get("/admin/auth/session")
