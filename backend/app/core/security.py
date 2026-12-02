@@ -21,108 +21,35 @@ _JWKS_CACHE: Dict[str, Any] = {
     "fetched_at": 0.0,
 }
 _JWKS_TTL_SECONDS = 3600
-_PBKDF2_ITERATIONS = 200_000
+_REST_SCHEMA_CACHE: Dict[str, Any] = {"fetched_at": 0.0, "profiles_id_type": "unknown", "profiles_phone_type": "unknown"}
+_REVOKED_TOKENS: Dict[str, float] = {}
 
 
-def hash_password(plain_password: str) -> str:
-    """Hash a password with PBKDF2-HMAC-SHA256 and a random 16-byte salt."""
-    salt = os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
-    return f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
-
-
-def verify_password_hash(plain_password: str, stored_hash: str) -> bool:
-    """Verify a plaintext password against a stored PBKDF2-HMAC-SHA256 hash using constant-time compare."""
-    if not plain_password or not stored_hash or not isinstance(stored_hash, str):
-        return False
-    parts = stored_hash.split("$")
-    if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
-        return False
-    try:
-        iterations = int(parts[1])
-        salt = bytes.fromhex(parts[2])
-        expected_dk = bytes.fromhex(parts[3])
-    except ValueError:
-        return False
-    dk = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt, iterations)
-    return hmac.compare_digest(dk, expected_dk)
-
-
-def _password_version_tag(stored_hash: str) -> str:
-    if not stored_hash:
-        return ""
-    return hashlib.sha256(stored_hash.encode("utf-8")).hexdigest()[:12]
-
-
-def create_admin_session_token(
-    email: str,
-    phone: str,
-    password_hash: str,
-    ttl_seconds: int = 60 * 60 * 24 * 7,
-) -> str:
-    """Create an HMAC-SHA256 signed admin session token bound to the current password hash."""
-    exp = int(time.time()) + ttl_seconds
-    payload_dict = {
-        "email": (email or "").lower().strip(),
-        "phone": (phone or "").strip(),
-        "role": "admin",
-        "pwv": _password_version_tag(password_hash),
-        "exp": exp,
-    }
-    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload_dict).encode("utf-8")).decode("utf-8").rstrip("=")
-    sig = hmac.new(
-        settings.SECRET_KEY.encode("utf-8"),
-        payload_b64.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    return f"adm.{payload_b64}.{sig}"
-
-
-def verify_admin_session_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
-    """Verify an HMAC-signed admin session token and validate allowlist + password version."""
+def revoke_access_token(token: Optional[str], ttl_seconds: int = 3600 * 24) -> None:
+    """Record a logged-out or rejected access token hash so it cannot be reused locally."""
     clean = _strip_bearer(token)
-    parts = clean.split(".")
-    if len(parts) != 3 or parts[0] != "adm":
-        return None
+    if not clean:
+        return
+    now = time.time()
+    for k in list(_REVOKED_TOKENS.keys()):
+        if _REVOKED_TOKENS[k] < now:
+            _REVOKED_TOKENS.pop(k, None)
+    digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()
+    _REVOKED_TOKENS[digest] = now + ttl_seconds
 
-    payload_b64, sig = parts[1], parts[2]
-    expected_sig = hmac.new(
-        settings.SECRET_KEY.encode("utf-8"),
-        payload_b64.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    if not hmac.compare_digest(sig, expected_sig):
-        return None
 
-    try:
-        rem = len(payload_b64) % 4
-        padded = payload_b64 + ("=" * (4 - rem) if rem else "")
-        data = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-        if int(data.get("exp", 0)) < int(time.time()):
-            return None
-        if data.get("role") != "admin":
-            return None
-    except Exception:
-        return None
-
-    identifier = (data.get("phone") or data.get("email") or "").strip()
-    allowlist_entry = get_admin_allowlist_entry(identifier, include_hash=True)
-    if not allowlist_entry:
-        return None
-
-    current_pwv = _password_version_tag(allowlist_entry.get("password_hash") or "")
-    if not current_pwv or not hmac.compare_digest(data.get("pwv", ""), current_pwv):
-        return None
-
-    return {
-        "id": allowlist_entry["email"],
-        "sub": allowlist_entry["email"],
-        "email": allowlist_entry["email"],
-        "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
-        "name": allowlist_entry["name"],
-        "role": "admin",
-        "access_token": clean,
-    }
+def is_token_revoked(token: Optional[str]) -> bool:
+    clean = _strip_bearer(token)
+    if not clean:
+        return False
+    digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()
+    exp = _REVOKED_TOKENS.get(digest)
+    if not exp:
+        return False
+    if exp < time.time():
+        _REVOKED_TOKENS.pop(digest, None)
+        return False
+    return True
 
 
 def _get_supabase_jwks(force_refresh: bool = False) -> Optional[Dict[str, Any]]:
@@ -349,19 +276,19 @@ def supabase_sign_in_with_password(
     return data
 
 
-def supabase_send_phone_otp(phone: str) -> None:
-    """Send an SMS OTP via Supabase Auth for an existing verified phone user (never creates duplicates)."""
-    norm = normalize_phone_number(phone)
-    if not norm:
+def supabase_send_email_otp(email: str) -> None:
+    """Trigger a 6-digit email OTP via Supabase Auth without creating new users."""
+    clean_email = (email or "").lower().strip()
+    if not clean_email or "@" not in clean_email:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please enter a valid phone number.",
+            detail="Please enter a valid email address.",
         )
 
     resp = _supabase_auth_request(
         "POST",
         "/otp",
-        payload={"phone": norm[0], "create_user": False},
+        payload={"email": clean_email, "create_user": False},
     )
     if resp.status_code not in (200, 204):
         err_code = ""
@@ -373,38 +300,38 @@ def supabase_send_phone_otp(phone: str) -> None:
         except Exception:
             pass
 
-        if "otp_disabled" in err_code or "phone_provider_disabled" in err_code or "sms" in err_msg or "twilio" in err_msg:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="SMS OTP service is not enabled yet. Configure Phone Auth and an SMS provider in Supabase Dashboard.",
-            )
-        if resp.status_code == 429 or "rate_limit" in err_code or "over_sms" in err_code:
+        if resp.status_code == 429 or "rate_limit" in err_code or "over_email" in err_code or "seconds" in err_msg:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many OTP requests. Please wait a minute before trying again.",
+                detail="Please wait before requesting another verification code.",
+            )
+        if "email_provider_disabled" in err_code or "otp_disabled" in err_code:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Email OTP sign-in is currently unavailable. Please contact support.",
             )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Could not send SMS OTP. Ensure your phone number is registered cleanly.",
+            detail="Unable to send verification code. Please check your email and try again.",
         )
 
 
-def supabase_verify_phone_otp(phone: str, otp_code: str) -> Dict[str, Any]:
-    """Verify a 6-digit SMS OTP via Supabase Auth and return the short-lived recovery session."""
-    norm = normalize_phone_number(phone)
+def supabase_verify_email_otp(email: str, otp_code: str) -> Dict[str, Any]:
+    """Verify a 6-digit email OTP via Supabase Auth and return verified session payload."""
+    clean_email = (email or "").lower().strip()
     clean_otp = re.sub(r"\D", "", (otp_code or "").strip())
-    if not norm:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid phone number.")
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address.")
     if len(clean_otp) != 6:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter the 6-digit SMS OTP code.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter the 6-digit numeric verification code.")
 
     resp = _supabase_auth_request(
         "POST",
         "/verify",
         payload={
-            "phone": norm[0],
+            "email": clean_email,
             "token": clean_otp,
-            "type": "sms",
+            "type": "email",
         },
     )
     if resp.status_code != 200:
@@ -417,28 +344,40 @@ def supabase_verify_phone_otp(phone: str, otp_code: str) -> Dict[str, Any]:
         except Exception:
             pass
 
-        if "phone_provider_disabled" in err_code:
+        if resp.status_code == 429 or "rate_limit" in err_code:
             raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="SMS OTP verification is not enabled yet in Supabase Phone Auth.",
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many verification attempts. Please wait before trying again.",
             )
-        if "expired" in err_code or "expired" in err_msg:
+        if "expired" in err_code or "expired" in err_msg or "invalid" in err_msg or "otp_expired" in err_code:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="OTP has expired or was already used. Please request a new OTP.",
+                detail="Invalid, expired, or already-used verification code. Please request a new code.",
             )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid, expired, or already-used OTP code.",
+            detail="Invalid, expired, or already-used verification code.",
         )
 
     data = resp.json()
     if not isinstance(data, dict) or not data.get("access_token"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid OTP verification response.",
+            detail="Invalid verification response.",
         )
     return data
+
+
+def supabase_logout_token(access_token: Optional[str]) -> None:
+    """Revoke a Supabase access token session on Auth server and local revocation cache."""
+    clean = _strip_bearer(access_token)
+    if not clean:
+        return
+    revoke_access_token(clean)
+    try:
+        _supabase_auth_request("POST", "/logout", bearer_token=clean)
+    except Exception:
+        pass
 
 
 def supabase_refresh_session(refresh_token: str) -> Dict[str, Any]:
@@ -509,15 +448,19 @@ def supabase_send_password_recovery(email: str, redirect_to: str = "") -> None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err_msg)
 
 
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
 def verify_supabase_token(token: str) -> Optional[Dict[str, Any]]:
     """
     Verify a Supabase Auth JWT access token.
-    1. Attempts asymmetric JWKS verification (ES256 / RS256).
-    2. Attempts symmetric HS256 verification if JWT_SECRET_KEY is configured.
-    3. Falls back to validating via Supabase Auth endpoint /auth/v1/user.
+    1. Rejects locally revoked tokens.
+    2. Attempts asymmetric JWKS verification (ES256 / RS256).
+    3. Attempts symmetric HS256 verification if JWT_SECRET_KEY is configured.
+    4. Falls back to validating via Supabase Auth endpoint /auth/v1/user.
     """
     clean_token = _strip_bearer(token)
-    if not clean_token or clean_token.startswith("adm."):
+    if not clean_token or clean_token.startswith("adm.") or is_token_revoked(clean_token):
         return None
 
     try:
@@ -542,7 +485,6 @@ def verify_supabase_token(token: str) -> Optional[Dict[str, Any]]:
             except ExpiredSignatureError:
                 return None
             except JWTError:
-                # Refresh JWKS once on key rotation mismatch
                 refreshed_jwks = _get_supabase_jwks(force_refresh=True)
                 if refreshed_jwks and refreshed_jwks != jwks:
                     try:
@@ -563,81 +505,224 @@ def verify_supabase_token(token: str) -> Optional[Dict[str, Any]]:
                 pass
 
     if settings.JWT_SECRET_KEY:
+        secret_candidates: list = [settings.JWT_SECRET_KEY]
         try:
-            payload = jwt.decode(
-                clean_token,
-                settings.JWT_SECRET_KEY,
-                algorithms=["HS256"],
-                options={"verify_aud": False},
-            )
-            formatted = _format_user_claims(payload)
-            if formatted:
-                return formatted
-        except ExpiredSignatureError:
-            return None
+            secret_candidates.append(base64.b64decode(settings.JWT_SECRET_KEY))
         except Exception:
             pass
+        for candidate_secret in secret_candidates:
+            try:
+                payload = jwt.decode(
+                    clean_token,
+                    candidate_secret,
+                    algorithms=["HS256"],
+                    options={"verify_aud": False},
+                )
+                formatted = _format_user_claims(payload)
+                if formatted:
+                    return formatted
+            except ExpiredSignatureError:
+                return None
+            except Exception:
+                continue
 
     return supabase_get_user(clean_token)
 
 
-def get_admin_allowlist_entry(identifier: str, include_hash: bool = False) -> Optional[Dict[str, Any]]:
-    """Verify server-side whether an email or normalized phone belongs to an authorized admin."""
-    clean = (identifier or "").strip().lower()
-    if not clean:
+def _supabase_service_headers() -> Optional[Dict[str, str]]:
+    """Return Supabase PostgREST headers authenticated strictly with the backend service-role key."""
+    service_key = settings.effective_service_role_key
+    if not service_key:
+        return None
+    return {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def supabase_get_admin_record(auth_user_id: str = "", email: str = "") -> Optional[Dict[str, Any]]:
+    """
+    Query public.admin using backend service-role credentials.
+    Returns matched record dict or None; fails closed when unconfigured.
+    """
+    supabase_url = settings.effective_supabase_url
+    headers = _supabase_service_headers()
+    if not supabase_url or not headers:
         return None
 
-    from ..database.session import get_db, db_wrapper
+    clean_uid = (auth_user_id or "").strip().lower()
+    clean_email = (email or "").strip().lower()
 
-    placeholder = "%s" if db_wrapper.is_postgres else "?"
-    with get_db() as conn:
-        cursor = conn.cursor()
-        if "@" in clean:
-            cursor.execute(
-                f"SELECT email, phone, name, COALESCE(password_hash, '') AS password_hash FROM admin_allowlist "
-                f"WHERE LOWER(email) = {placeholder} "
-                f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
-                (clean,),
-            )
-        else:
-            norm = normalize_phone_number(clean)
-            if not norm:
+    params: Dict[str, str] = {"select": "*", "limit": "5"}
+    if clean_uid and _UUID_RE.match(clean_uid):
+        params["auth_user_id"] = f"eq.{clean_uid}"
+    elif clean_email and "@" in clean_email and " " not in clean_email:
+        params["email"] = f"ilike.{clean_email}"
+    else:
+        return None
+
+    try:
+        with httpx.Client(timeout=6.0) as client:
+            resp = client.get(f"{supabase_url}/rest/v1/admin", headers=headers, params=params)
+            if resp.status_code != 200:
                 return None
-            e164_phone, national_digits = norm
-            no_plus = e164_phone.lstrip("+")
-            cursor.execute(
-                f"SELECT email, phone, name, COALESCE(password_hash, '') AS password_hash FROM admin_allowlist "
-                f"WHERE REPLACE(COALESCE(phone, ''), '+', '') IN ({placeholder}, {placeholder}) "
-                f"ORDER BY CASE WHEN LOWER(email) = 'mdanwar.mashala@gmail.com' THEN 0 ELSE 1 END",
-                (no_plus, national_digits),
-            )
-        row = cursor.fetchone()
-        if not row:
-            return None
-        if isinstance(row, dict):
-            stored_phone = (row.get("phone") or "").strip()
-            norm_stored = normalize_phone_number(stored_phone)
-            res = {
-                "email": (row.get("email") or "").lower().strip(),
-                "phone": norm_stored[0] if norm_stored else stored_phone,
-                "national_phone": norm_stored[1] if norm_stored else stored_phone,
-                "name": row.get("name") or "Super Mashala Admin",
-            }
-            if include_hash:
-                res["password_hash"] = (row.get("password_hash") or "").strip()
-            return res
+            rows = resp.json()
+            if not isinstance(rows, list) or not rows:
+                return None
+            for row in rows:
+                row_uid = str(row.get("auth_user_id") or "").strip().lower()
+                row_email = (row.get("email") or "").strip().lower()
+                if clean_uid and row_uid != clean_uid:
+                    continue
+                if clean_email and row_email != clean_email:
+                    continue
+                return {
+                    "id": str(row.get("id") or ""),
+                    "auth_user_id": row_uid,
+                    "email": row_email,
+                    "full_name": row.get("full_name") or "Shop Administrator",
+                    "is_active": bool(row.get("is_active") is True),
+                    "created_at": row.get("created_at"),
+                }
+    except Exception:
+        return None
+    return None
 
-        stored_phone = (row[1] or "").strip()
-        norm_stored = normalize_phone_number(stored_phone)
-        res = {
-            "email": (row[0] or "").lower().strip(),
-            "phone": norm_stored[0] if norm_stored else stored_phone,
-            "national_phone": norm_stored[1] if norm_stored else stored_phone,
-            "name": row[2] or "Super Mashala Admin",
-        }
-        if include_hash:
-            res["password_hash"] = (row[3] or "").strip()
-        return res
+
+def _get_profiles_schema_info() -> Dict[str, str]:
+    """Inspect and cache Supabase public.profiles column formats via PostgREST OpenAPI spec."""
+    now = time.time()
+    if _REST_SCHEMA_CACHE["fetched_at"] and (now - _REST_SCHEMA_CACHE["fetched_at"] < 300):
+        return _REST_SCHEMA_CACHE
+    supabase_url = settings.effective_supabase_url
+    headers = _supabase_service_headers()
+    if not supabase_url or not headers:
+        return _REST_SCHEMA_CACHE
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            resp = client.get(f"{supabase_url}/rest/v1/", headers=headers)
+            if resp.status_code == 200:
+                props = resp.json().get("definitions", {}).get("profiles", {}).get("properties", {})
+                _REST_SCHEMA_CACHE["profiles_id_type"] = (props.get("id") or {}).get("format", "unknown")
+                _REST_SCHEMA_CACHE["profiles_phone_type"] = (props.get("phone") or {}).get("format", "unknown")
+                _REST_SCHEMA_CACHE["fetched_at"] = now
+    except Exception:
+        pass
+    return _REST_SCHEMA_CACHE
+
+
+def supabase_fetch_customer_profile(user_uuid: str, email: str = "") -> Optional[Dict[str, Any]]:
+    """Fetch an existing customer row from Supabase public.profiles if schema uses UUIDs."""
+    supabase_url = settings.effective_supabase_url
+    headers = _supabase_service_headers()
+    if not supabase_url or not headers or not _UUID_RE.match((user_uuid or "").strip()):
+        return None
+    schema_info = _get_profiles_schema_info()
+    if schema_info.get("profiles_id_type") != "uuid":
+        return None
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            resp = client.get(
+                f"{supabase_url}/rest/v1/profiles",
+                headers=headers,
+                params={"id": f"eq.{user_uuid.strip().lower()}", "select": "*", "limit": "1"},
+            )
+            if resp.status_code == 200:
+                rows = resp.json()
+                if isinstance(rows, list) and rows:
+                    return rows[0]
+    except Exception:
+        pass
+    return None
+
+
+def supabase_sync_customer_profile(
+    user_uuid: str,
+    email: str,
+    full_name: str = "",
+    phone: str = "",
+    business_name: str = "",
+    address: str = "",
+    avatar_url: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Create or update a customer record in Supabase public.profiles without creating admin rows
+    and without overwriting existing non-empty fields with blank values.
+    """
+    supabase_url = settings.effective_supabase_url
+    headers = _supabase_service_headers()
+    clean_uid = (user_uuid or "").strip().lower()
+    clean_email = (email or "").strip().lower()
+    if not supabase_url or not headers or not _UUID_RE.match(clean_uid):
+        return None
+
+    # Never auto-create a customer profile for an authorized administrator
+    if supabase_get_admin_record(auth_user_id=clean_uid, email=clean_email):
+        return None
+
+    schema_info = _get_profiles_schema_info()
+    if schema_info.get("profiles_id_type") != "uuid":
+        return None
+
+    existing = supabase_fetch_customer_profile(clean_uid, clean_email) or {}
+    merged_full_name = (full_name or "").strip() or (existing.get("full_name") or "").strip() or (clean_email.split("@")[0] if clean_email else "Retail Partner")
+    merged_phone = (phone or "").strip() or (str(existing.get("phone") or "").strip())
+    merged_business = (business_name or "").strip() or (existing.get("business_name") or "").strip()
+    merged_address = (address or "").strip() or (existing.get("address") or "").strip()
+
+    payload: Dict[str, Any] = {
+        "id": clean_uid,
+        "full_name": merged_full_name,
+        "email": clean_email,
+        "phone": merged_phone or None,
+        "business_name": merged_business or None,
+        "address": merged_address or None,
+        "role": "customer",
+    }
+    if avatar_url:
+        payload["avatar_url"] = avatar_url
+
+    upsert_headers = {**headers, "Prefer": "resolution=merge-duplicates,return=representation"}
+    try:
+        with httpx.Client(timeout=6.0) as client:
+            resp = client.post(
+                f"{supabase_url}/rest/v1/profiles",
+                headers=upsert_headers,
+                params={"on_conflict": "id"},
+                json=payload,
+            )
+            if resp.status_code in (200, 201):
+                rows = resp.json()
+                return rows[0] if isinstance(rows, list) and rows else payload
+    except Exception:
+        pass
+    return None
+
+
+def _verify_admin_claims_against_table(claims: Dict[str, Any], access_token: str) -> Optional[Dict[str, Any]]:
+    """Enforce strict server-side public.admin verification for an authenticated Supabase JWT."""
+    uid = (claims.get("sub") or claims.get("id") or "").strip().lower()
+    email = (claims.get("email") or "").strip().lower()
+    if not uid or not email:
+        return None
+
+    admin_record = supabase_get_admin_record(auth_user_id=uid, email=email)
+    if not admin_record or not admin_record.get("is_active"):
+        return None
+    if admin_record.get("auth_user_id") != uid or admin_record.get("email") != email:
+        return None
+
+    return {
+        "id": admin_record["id"] or uid,
+        "auth_user_id": uid,
+        "sub": uid,
+        "email": email,
+        "name": admin_record.get("full_name") or claims.get("full_name") or "Shop Administrator",
+        "is_active": True,
+        "role": "admin",
+        "access_token": access_token,
+    }
 
 
 async def get_current_user(
@@ -680,7 +765,10 @@ async def get_optional_admin(
     )
     if not candidate:
         return None
-    return verify_admin_session_token(candidate)
+    claims = verify_supabase_token(candidate)
+    if not claims:
+        return None
+    return _verify_admin_claims_against_table(claims, candidate)
 
 
 async def get_current_admin(
@@ -696,18 +784,17 @@ async def get_current_admin(
             detail="Administrator authentication required.",
         )
 
-    admin_data = verify_admin_session_token(candidate)
-    if admin_data:
-        return admin_data
-
-    # Distinguish a valid customer token from an invalid/expired admin token
-    if verify_supabase_token(candidate):
+    claims = verify_supabase_token(candidate)
+    if not claims:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access Denied: Administrator privileges required.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired administrator session. Please sign in again.",
         )
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired administrator session. Please sign in again.",
-    )
+    verified_admin = _verify_admin_claims_against_table(claims, candidate)
+    if not verified_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: Active administrator privileges required.",
+        )
+    return verified_admin

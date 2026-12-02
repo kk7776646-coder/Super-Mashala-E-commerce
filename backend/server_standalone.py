@@ -50,21 +50,11 @@ def _load_local_env():
 
 _load_local_env()
 
-_RAW_BOOTSTRAP_ID = (os.getenv("OWNER_PHONE") or os.getenv("Email_or_Phone_Number") or "").strip()
-OWNER_PHONE = (
-    _RAW_BOOTSTRAP_ID
-    if (_RAW_BOOTSTRAP_ID and "@" not in _RAW_BOOTSTRAP_ID)
-    else os.getenv("OWNER_PHONE", "9527898176").strip()
-)
-ADMIN_BOOTSTRAP_PASSWORD = (
-    os.getenv("ADMIN_INITIAL_PASSWORD")
-    or os.getenv("Password")
-    or os.getenv("ADMIN_PASSWORD")
-    or ""
-).strip()
+OWNER_PHONE = os.getenv("OWNER_PHONE", "9527898176").strip()
 SECRET_KEY = os.getenv("SECRET_KEY", "super_mashala_production_secret_key_2026_secured").strip()
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://qdxfjsalohwmxzglfhzb.supabase.co").strip().rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "sb_publishable_dtxL1pKd9KNH-BuDcIOkRQ_1PUIau7b").strip()
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
 # Admin allowlist defaults
 AUTHORIZED_ADMIN_EMAILS = [
@@ -298,20 +288,16 @@ def init_db():
         ("mdanwar.mashala@gmail.com", OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
         ("supermashala.official@gmail.com", OWNER_PHONE or "9527898176", "Super Mashala Official"),
     ]
-    bootstrap_hash = _hash_password(ADMIN_BOOTSTRAP_PASSWORD) if ADMIN_BOOTSTRAP_PASSWORD else ""
     for adm_email, adm_phone, adm_name in admin_accounts:
         c.execute(
             """
-            INSERT INTO admin_allowlist (email, phone, name, password_hash) VALUES (?, ?, ?, ?)
+            INSERT INTO admin_allowlist (email, phone, name, password_hash) VALUES (?, ?, ?, '')
             ON CONFLICT(email) DO UPDATE SET
                 phone = excluded.phone,
                 name = excluded.name,
-                password_hash = CASE
-                    WHEN COALESCE(admin_allowlist.password_hash, '') = '' THEN excluded.password_hash
-                    ELSE admin_allowlist.password_hash
-                END
+                password_hash = ''
             """,
-            (adm_email, adm_phone, adm_name, bootstrap_hash),
+            (adm_email, adm_phone, adm_name),
         )
 
     # Seed Categories
@@ -754,94 +740,10 @@ class SuperMashalaHandler(http.server.BaseHTTPRequestHandler):
         data = json.loads(body) if body else {}
 
         # ----------------------------------------------------
-        # 1. ADMIN PHONE + PASSWORD AUTH & CHANGE PASSWORD
+        # 1. LEGACY PASSWORD ADMIN ROUTES DISABLED (EMAIL OTP ONLY)
         # ----------------------------------------------------
-        if self.path == "/api/admin/auth/login":
-            raw_id = (data.get("phone") or data.get("identifier") or "").strip()
-            password = (data.get("password") or "").strip()
-            if not raw_id or not password:
-                self._json_response(400, {"success": False, "detail": "Please enter your phone number and password."})
-                return
-            lookup_key = raw_id.lower() if "@" in raw_id else ((_normalize_phone_e164(raw_id) or (None,))[0])
-            if not lookup_key:
-                self._json_response(400, {"success": False, "detail": "Please enter a valid phone number."})
-                return
-
-            now = time.time()
-            fails = [t for t in _STANDALONE_LOGIN_FAILURES.get(lookup_key, []) if now - t < 300]
-            _STANDALONE_LOGIN_FAILURES[lookup_key] = fails
-            if len(fails) >= 8:
-                self._json_response(429, {"success": False, "detail": "Too many failed sign-in attempts. Please wait a few minutes."})
-                return
-
-            allowlist = _lookup_admin(lookup_key, include_hash=True)
-            if not allowlist:
-                fails.append(now)
-                _STANDALONE_LOGIN_FAILURES[lookup_key] = fails
-                self._json_response(403, {"success": False, "detail": "Access Denied: This phone number is not authorized for administrator access."})
-                return
-
-            stored_hash = allowlist.get("password_hash") or ""
-            if not stored_hash:
-                self._json_response(503, {"success": False, "detail": "Admin sign-in is temporarily unavailable."})
-                return
-            if not _verify_password_hash(password, stored_hash):
-                fails.append(now)
-                _STANDALONE_LOGIN_FAILURES[lookup_key] = fails
-                self._json_response(401, {"success": False, "detail": "Invalid phone number or password."})
-                return
-
-            _STANDALONE_LOGIN_FAILURES.pop(lookup_key, None)
-            tok = _create_admin_token(allowlist["email"], allowlist["phone"], stored_hash)
-            self._json_response(200, {
-                "success": True,
-                "sessionToken": tok,
-                "admin": {
-                    "id": allowlist["email"],
-                    "email": allowlist["email"],
-                    "phone": allowlist["phone"],
-                    "name": allowlist["name"],
-                    "role": "admin",
-                    "hasPassword": True,
-                },
-            })
-            return
-
-        if self.path == "/api/admin/auth/change-password":
-            adm = _verify_admin_token(self.headers.get("X-Admin-Token"))
-            if not adm:
-                self._json_response(401, {"success": False, "detail": "Administrator authentication required."})
-                return
-            curr_pass = (data.get("currentPassword") or "").strip()
-            new_pass = (data.get("newPassword") or "").strip()
-            if not curr_pass:
-                self._json_response(400, {"success": False, "detail": "Please enter your current password."})
-                return
-            if len(new_pass) < 6:
-                self._json_response(400, {"success": False, "detail": "New password must be at least 6 characters long."})
-                return
-            if not _verify_password_hash(curr_pass, adm.get("password_hash") or ""):
-                self._json_response(401, {"success": False, "detail": "Current admin password is incorrect."})
-                return
-
-            new_hash = _hash_password(new_pass)
-            norm = _normalize_phone_e164(adm.get("phone") or OWNER_PHONE)
-            nat = norm[1] if norm else (OWNER_PHONE or "9527898176")
-            conn = sqlite3.connect(DB_FILE)
-            c = conn.cursor()
-            c.execute(
-                "UPDATE admin_allowlist SET password_hash = ? WHERE LOWER(email) = ? OR REPLACE(COALESCE(phone, ''), '+', '') IN (?, ?)",
-                (new_hash, adm["email"], (norm[0].lstrip("+") if norm else nat), nat),
-            )
-            conn.commit()
-            conn.close()
-            new_tok = _create_admin_token(adm["email"], adm["phone"], new_hash)
-            self._json_response(200, {
-                "success": True,
-                "sessionToken": new_tok,
-                "message": "Admin password updated successfully.",
-                "hasPassword": True,
-            })
+        if self.path in ("/api/admin/auth/login", "/api/admin/auth/change-password", "/api/admin/auth/google"):
+            self._json_response(410, {"success": False, "detail": "Administrator sign-in uses registered email OTP only."})
             return
 
         if self.path == "/api/auth/change-password":

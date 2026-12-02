@@ -17,12 +17,12 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY
         generateValue: true
-      - key: ADMIN_INITIAL_PASSWORD
-        sync: false
       - key: OWNER_PHONE
         value: "9527898176"
       - key: UPI_ID

@@ -16,6 +16,7 @@ import {
   Loader2,
   ShieldCheck,
   KeyRound,
+  Edit3,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserAvatar } from '../common/UserAvatar';
@@ -29,6 +30,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
     resetPassword,
     updatePassword,
     changeCustomerPassword,
+    updateProfile,
     logoutCustomer,
     authError,
     setAuthError,
@@ -68,12 +70,20 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
 
-  // Logged-in Customer Security (Change Password) states
+  // Logged-in Customer Security & Profile edit states
   const [currAccountPass, setCurrAccountPass] = useState('');
   const [newAccountPass, setNewAccountPass] = useState('');
   const [confirmAccountPass, setConfirmAccountPass] = useState('');
   const [showAccountPass, setShowAccountPass] = useState(false);
   const [securityFeedback, setSecurityFeedback] = useState({ type: '', text: '' });
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    shopName: '',
+    mobileNumber: '',
+    deliveryAddress: '',
+  });
+  const [profileFeedback, setProfileFeedback] = useState({ type: '', text: '' });
 
   // Feedback states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -94,6 +104,8 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
       setLocalError('');
       setSuccessMessage('');
       setSecurityFeedback({ type: '', text: '' });
+      setProfileFeedback({ type: '', text: '' });
+      setIsEditingProfile(false);
       if (!isInvalidResetLink && setAuthError) {
         setAuthError(null);
       }
@@ -360,28 +372,138 @@ export const AuthModal = ({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-semibold uppercase bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full border border-gray-200 flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                    Verified
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileForm({
+                          fullName: user.fullName || '',
+                          shopName: user.shopName || '',
+                          mobileNumber: user.mobileNumber || '',
+                          deliveryAddress: user.deliveryAddress || '',
+                        });
+                        setProfileFeedback({ type: '', text: '' });
+                        setIsEditingProfile((prev) => !prev);
+                      }}
+                      className="text-[11px] font-semibold text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-full border border-gray-200 flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>{isEditingProfile ? 'Cancel' : 'Edit'}</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <span className="text-gray-500 block text-[11px]">Email</span>
-                    <span className="font-medium text-gray-900 truncate block">{user.email || 'None'}</span>
+                {profileFeedback.text && (
+                  <div
+                    className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                      profileFeedback.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                    }`}
+                  >
+                    {profileFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-600" />
+                    )}
+                    <span>{profileFeedback.text}</span>
                   </div>
-                  <div>
-                    <span className="text-gray-500 block text-[11px]">Mobile</span>
-                    <span className="font-medium text-gray-900 font-mono">{user.mobileNumber || 'Not provided'}</span>
+                )}
+
+                {isEditingProfile ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setProfileFeedback({ type: '', text: '' });
+                      if (!profileForm.fullName.trim()) {
+                        setProfileFeedback({ type: 'error', text: 'Full name is required.' });
+                        return;
+                      }
+                      setIsSubmitting(true);
+                      const res = await updateProfile({
+                        fullName: profileForm.fullName.trim(),
+                        shopName: profileForm.shopName.trim(),
+                        mobileNumber: profileForm.mobileNumber.trim(),
+                        deliveryAddress: profileForm.deliveryAddress.trim(),
+                      });
+                      setIsSubmitting(false);
+                      if (res?.success) {
+                        setIsEditingProfile(false);
+                        setProfileFeedback({ type: 'success', text: 'Profile updated.' });
+                      } else {
+                        setProfileFeedback({ type: 'error', text: res?.error || 'Could not update profile.' });
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-700 mb-1">Full Name *</label>
+                      <input
+                        type="text"
+                        value={profileForm.fullName}
+                        onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                        className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                        required
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-700 mb-1">Mobile Number</label>
+                        <input
+                          type="tel"
+                          value={profileForm.mobileNumber}
+                          onChange={(e) => setProfileForm({ ...profileForm, mobileNumber: e.target.value })}
+                          placeholder="10-digit mobile"
+                          className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-700 mb-1">Business Name</label>
+                        <input
+                          type="text"
+                          value={profileForm.shopName}
+                          onChange={(e) => setProfileForm({ ...profileForm, shopName: e.target.value })}
+                          placeholder="Optional"
+                          className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-700 mb-1">Address</label>
+                      <textarea
+                        rows={2}
+                        value={profileForm.deliveryAddress}
+                        onChange={(e) => setProfileForm({ ...profileForm, deliveryAddress: e.target.value })}
+                        className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-gray-900 resize-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-2.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{isSubmitting ? 'Saving...' : 'Save Profile Changes'}</span>
+                    </button>
+                  </form>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <span className="text-gray-500 block text-[11px]">Email</span>
+                      <span className="font-medium text-gray-900 truncate block">{user.email || 'None'}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 block text-[11px]">Mobile</span>
+                      <span className="font-medium text-gray-900 font-mono">{user.mobileNumber || 'Not provided'}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-gray-500 block text-[11px]">Address</span>
+                      <span className="font-medium text-gray-900">
+                        {user.deliveryAddress || 'Not provided'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-gray-500 block text-[11px]">Address</span>
-                    <span className="font-medium text-gray-900">
-                      {user.deliveryAddress || 'Not provided'}
-                    </span>
-                  </div>
-                </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleAccountPasswordChange} className="bg-white p-4 rounded-xl border border-gray-200 space-y-3.5">

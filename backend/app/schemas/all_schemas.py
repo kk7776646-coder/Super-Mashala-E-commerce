@@ -31,14 +31,16 @@ class CustomerChangePassword(BaseModel):
     currentPassword: Optional[str] = ""
     newPassword: str
 
-class AdminLogin(BaseModel):
-    identifier: Optional[str] = None
-    phone: Optional[str] = None
-    password: str = ""
+class AdminOtpSendPayload(BaseModel):
+    email: str
 
-class AdminChangePassword(BaseModel):
-    currentPassword: str
-    newPassword: str
+class AdminOtpVerifyPayload(BaseModel):
+    email: str
+    token: Optional[str] = None
+    otp: Optional[str] = None
+
+class AdminRefreshSessionPayload(BaseModel):
+    refreshToken: str
 
 class GoogleAuthPayload(BaseModel):
     credential: Optional[str] = None

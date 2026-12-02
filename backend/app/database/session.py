@@ -4,7 +4,6 @@ import re
 import json
 from contextlib import contextmanager
 from ..core.config import settings
-from ..core.security import hash_password
 
 # Determine DB file path for SQLite
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -329,30 +328,23 @@ def init_db():
             if 'password_hash' in profile_cols:
                 c.execute("UPDATE profiles SET password_hash = NULL WHERE password_hash IS NOT NULL")
 
-            # Seed admin allowlist identities; seed initial salted hash ONLY when empty
+            # Seed local reference identities only (admin auth uses Supabase Email OTP + public.admin)
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             admin_accounts = [
                 ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
                 ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
             ]
-            if settings.ADMIN_BOOTSTRAP_EMAIL and settings.ADMIN_BOOTSTRAP_EMAIL not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
-                admin_accounts.append((settings.ADMIN_BOOTSTRAP_EMAIL, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
-
-            bootstrap_hash = hash_password(settings.ADMIN_BOOTSTRAP_PASSWORD) if settings.ADMIN_BOOTSTRAP_PASSWORD else ""
             for adm_email, adm_phone, adm_name in admin_accounts:
                 c.execute(
                     """
                     INSERT INTO admin_allowlist (email, phone, name, password_hash)
-                    VALUES (?, ?, ?, ?)
+                    VALUES (?, ?, ?, '')
                     ON CONFLICT(email) DO UPDATE SET
                         phone = excluded.phone,
                         name = excluded.name,
-                        password_hash = CASE
-                            WHEN COALESCE(admin_allowlist.password_hash, '') = '' THEN excluded.password_hash
-                            ELSE admin_allowlist.password_hash
-                        END
+                        password_hash = ''
                     """,
-                    (adm_email, adm_phone, adm_name, bootstrap_hash),
+                    (adm_email, adm_phone, adm_name),
                 )
 
             # Seed Categories
@@ -524,25 +516,18 @@ def init_db():
                 END $$;
             """)
 
-            # Seed admin allowlist identities; seed initial salted hash ONLY when empty
+            # Seed local reference identities only (admin auth uses Supabase Email OTP + public.admin)
             c.execute("DELETE FROM admin_allowlist WHERE LOWER(email) IN ('admin@supermashala.com')")
             admin_accounts = [
                 ("mdanwar.mashala@gmail.com", settings.OWNER_PHONE or "9527898176", "Md Anwar (Business Owner)"),
                 ("supermashala.official@gmail.com", settings.OWNER_PHONE or "9527898176", "Super Mashala Official"),
             ]
-            if settings.ADMIN_BOOTSTRAP_EMAIL and settings.ADMIN_BOOTSTRAP_EMAIL not in ("mdanwar.mashala@gmail.com", "supermashala.official@gmail.com"):
-                admin_accounts.append((settings.ADMIN_BOOTSTRAP_EMAIL, settings.OWNER_PHONE or "9527898176", "Super Mashala Admin"))
-
-            bootstrap_hash = hash_password(settings.ADMIN_BOOTSTRAP_PASSWORD) if settings.ADMIN_BOOTSTRAP_PASSWORD else ""
             for adm_email, adm_phone, adm_name in admin_accounts:
                 c.execute('''
                 INSERT INTO admin_allowlist (email, phone, name, password_hash)
-                VALUES (%s, %s, %s, %s)
+                VALUES (%s, %s, %s, '')
                 ON CONFLICT (email) DO UPDATE SET
                     phone = EXCLUDED.phone,
                     name = EXCLUDED.name,
-                    password_hash = CASE
-                        WHEN COALESCE(admin_allowlist.password_hash, '') = '' THEN EXCLUDED.password_hash
-                        ELSE admin_allowlist.password_hash
-                    END
-                ''', (adm_email, adm_phone, adm_name, bootstrap_hash))
+                    password_hash = ''
+                ''', (adm_email, adm_phone, adm_name))

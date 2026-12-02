@@ -8,14 +8,17 @@ import json
 from ..database.session import get_db, db_wrapper
 from ..core.config import settings
 from ..core.security import (
-    hash_password,
-    verify_password_hash,
-    create_admin_session_token,
-    normalize_phone_number,
-    get_admin_allowlist_entry,
+    verify_supabase_token,
+    supabase_get_admin_record,
+    supabase_send_email_otp,
+    supabase_verify_email_otp,
+    supabase_refresh_session,
+    supabase_logout_token,
     supabase_sign_in_with_password,
     supabase_get_user,
     supabase_update_user_password,
+    supabase_sync_customer_profile,
+    supabase_fetch_customer_profile,
     get_current_user,
     get_optional_current_user,
     get_optional_admin,
@@ -25,8 +28,9 @@ from ..schemas.all_schemas import (
     UserRegister,
     UserLogin,
     CustomerChangePassword,
-    AdminLogin,
-    AdminChangePassword,
+    AdminOtpSendPayload,
+    AdminOtpVerifyPayload,
+    AdminRefreshSessionPayload,
     GoogleAuthPayload,
     ProfileSyncPayload,
     ProductCreate,
@@ -39,10 +43,16 @@ from ..schemas.all_schemas import (
 
 router = APIRouter()
 
-# Brute-force protection for admin password login
-_ADMIN_LOGIN_FAILURES: Dict[str, List[float]] = {}
-_ADMIN_MAX_LOGIN_ATTEMPTS = 8
-_ADMIN_LOCKOUT_WINDOW_SECONDS = 300
+# Rate limiting & cooldown protection for Admin Email OTP authentication
+_ADMIN_OTP_SEND_HISTORY: Dict[str, List[float]] = {}
+_ADMIN_OTP_LAST_SENT: Dict[str, float] = {}
+_ADMIN_OTP_VERIFY_FAILURES: Dict[str, List[float]] = {}
+_ADMIN_OTP_RESEND_COOLDOWN_SECONDS = 60
+_ADMIN_OTP_EXPIRES_SECONDS = 300
+_ADMIN_OTP_MAX_SENDS_PER_WINDOW = 5
+_ADMIN_OTP_SEND_WINDOW_SECONDS = 900
+_ADMIN_OTP_MAX_VERIFY_ATTEMPTS = 6
+_ADMIN_OTP_VERIFY_WINDOW_SECONDS = 300
 
 def row_to_dict(cursor, row):
     """Converts a SQLite Row or PostgreSQL tuple/dict to a standard python dict"""
@@ -259,17 +269,61 @@ def _hydrate_order(cursor, od: Dict[str, Any], placeholder: str) -> Dict[str, An
     return od
 
 
+@router.get("/auth/profile")
+def get_customer_profile(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """Return the authenticated customer's persisted profile without creating admin rows."""
+    cust_id = (current_user.get("id") or current_user.get("sub") or "").strip()
+    email = (current_user.get("email") or "").strip().lower()
+    if supabase_get_admin_record(auth_user_id=cust_id, email=email):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator accounts do not have a customer profile.")
+
+    sb_profile = supabase_fetch_customer_profile(cust_id, email) or {}
+    local_profile: Dict[str, Any] = {}
+    placeholder = "%s" if db_wrapper.is_postgres else "?"
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(f"SELECT full_name, shop_name, mobile_number, delivery_address, city, area_locality, avatar_url FROM profiles WHERE id = {placeholder}", (cust_id,))
+        row = row_to_dict(cursor, cursor.fetchone())
+        if row:
+            local_profile = row
+
+    meta = current_user.get("user_metadata") or {}
+    return {
+        "success": True,
+        "profile": {
+            "id": cust_id,
+            "email": email,
+            "fullName": sb_profile.get("full_name") or local_profile.get("full_name") or meta.get("full_name") or meta.get("name") or "",
+            "shopName": sb_profile.get("business_name") or local_profile.get("shop_name") or meta.get("shop_name") or "",
+            "mobileNumber": (str(sb_profile.get("phone")) if sb_profile.get("phone") else "") or local_profile.get("mobile_number") or current_user.get("phone") or "",
+            "deliveryAddress": sb_profile.get("address") or local_profile.get("delivery_address") or meta.get("delivery_address") or "",
+            "city": local_profile.get("city") or meta.get("city") or "Thane, Mumbai",
+            "areaLocality": local_profile.get("area_locality") or meta.get("area_locality") or "Ulhasnagar-05",
+            "avatarUrl": sb_profile.get("avatar_url") or local_profile.get("avatar_url") or current_user.get("avatar_url") or "",
+            "role": "customer",
+        },
+    }
+
+
 @router.post("/auth/sync-profile")
 def sync_customer_profile(
     payload: ProfileSyncPayload,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Sync authenticated Supabase user profile to database without creating duplicates."""
-    cust_id = current_user.get("id") or current_user.get("sub")
+    """Sync authenticated Supabase customer profile to backend DB and Supabase public.profiles."""
+    cust_id = (current_user.get("id") or current_user.get("sub") or "").strip()
     meta = current_user.get("user_metadata") or {}
-    email = current_user.get("email") or ""
+    email = (current_user.get("email") or "").strip().lower()
+
+    # Do not auto-create a customer profile for authorized shop administrators
+    if supabase_get_admin_record(auth_user_id=cust_id, email=email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator accounts are managed separately from customer profiles.",
+        )
+
     full_name = payload.full_name or payload.fullName or meta.get("full_name") or meta.get("name") or (email.split("@")[0] if email else "Retail Partner")
-    shop_name = payload.shop_name or payload.shopName or meta.get("shop_name") or f"{full_name.split(' ')[0]} Kirana"
+    shop_name = payload.shop_name or payload.shopName or meta.get("shop_name") or ""
     mobile = payload.mobile_number or payload.mobileNumber or current_user.get("phone") or meta.get("phone") or meta.get("mobile_number") or ""
     address = payload.delivery_address or payload.deliveryAddress or meta.get("delivery_address") or ""
     city = payload.city or meta.get("city") or "Thane, Mumbai"
@@ -285,13 +339,23 @@ def sync_customer_profile(
             user_id=cust_id,
             email=email,
             full_name=full_name,
-            shop_name=shop_name,
+            shop_name=shop_name or f"{full_name.split(' ')[0]} Kirana",
             mobile_number=mobile,
             delivery_address=address,
             city=city,
             area_locality=locality,
             avatar_url=avatar,
         )
+
+    supabase_sync_customer_profile(
+        user_uuid=cust_id,
+        email=email,
+        full_name=full_name,
+        phone=mobile,
+        business_name=shop_name,
+        address=address,
+        avatar_url=avatar,
+    )
 
     return {
         "success": True,
@@ -309,206 +373,208 @@ def sync_customer_profile(
     }
 
 
-@router.post("/admin/auth/google")
-def legacy_admin_google_disabled():
-    raise HTTPException(
-        status_code=status.HTTP_410_GONE,
-        detail="Administrator Google login is disabled. Please sign in with your registered phone number and password.",
-    )
+def _extract_admin_bearer_token(
+    x_admin_token: Optional[str] = None,
+    authorization: Optional[str] = None,
+) -> str:
+    raw = (x_admin_token or "").strip() or (authorization or "").strip()
+    if raw.lower().startswith("bearer "):
+        return raw[7:].strip()
+    return raw
 
 
-def _bootstrap_admin_hash_via_supabase_email(allowlist_entry: Dict[str, Any], password: str) -> str:
-    """When DB hash is empty, verify against allowlisted admin emails in Supabase Auth (Email+Password)."""
-    candidate_emails: List[str] = []
-    if allowlist_entry.get("email"):
-        candidate_emails.append(allowlist_entry["email"].lower().strip())
-
-    e164_phone = (allowlist_entry.get("phone") or "").lstrip("+")
-    phone_digits = allowlist_entry.get("national_phone") or ""
-    if e164_phone and phone_digits:
-        with get_db() as conn:
-            cursor = conn.cursor()
-            placeholder = "%s" if db_wrapper.is_postgres else "?"
-            cursor.execute(
-                f"SELECT email FROM admin_allowlist WHERE REPLACE(COALESCE(phone, ''), '+', '') IN ({placeholder}, {placeholder})",
-                (e164_phone, phone_digits),
-            )
-            for row in cursor.fetchall():
-                em = (row["email"] if isinstance(row, dict) else row[0] or "").lower().strip()
-                if em and em not in candidate_emails:
-                    candidate_emails.append(em)
-
-    for candidate_email in candidate_emails:
-        try:
-            supabase_sign_in_with_password(email=candidate_email, password=password)
-        except HTTPException:
-            continue
-        new_hash = hash_password(password)
-        with get_db() as conn:
-            cursor = conn.cursor()
-            placeholder = "%s" if db_wrapper.is_postgres else "?"
-            cursor.execute(
-                f"UPDATE admin_allowlist SET password_hash = {placeholder} WHERE LOWER(email) IN ({','.join([placeholder] * len(candidate_emails))})",
-                tuple([new_hash] + candidate_emails),
-            )
-        return new_hash
-    return ""
-
-
-@router.post("/admin/auth/login")
-def admin_login(payload: AdminLogin):
-    raw_identifier = (payload.phone or payload.identifier or "").strip()
-    password = (payload.password or "").strip()
-
-    if not raw_identifier:
-        raise HTTPException(status_code=400, detail="Please enter your registered administrator phone number.")
-    if not password:
-        raise HTTPException(status_code=400, detail="Please enter your password.")
-
-    if "@" in raw_identifier:
-        lookup_key = raw_identifier.lower()
-    else:
-        norm = normalize_phone_number(raw_identifier)
-        if not norm:
-            raise HTTPException(status_code=400, detail="Please enter a valid phone number.")
-        lookup_key = norm[0]
+@router.post("/admin/auth/otp/send")
+def admin_send_email_otp(payload: AdminOtpSendPayload):
+    """
+    Send a 6-digit Supabase Email OTP only for existing active records in public.admin.
+    Returns a uniform response and enforces cooldown uniformly to prevent email enumeration.
+    """
+    clean_email = (payload.email or "").strip().lower()
+    if not clean_email or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean_email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
 
     now = time.time()
-    recent_failures = [t for t in _ADMIN_LOGIN_FAILURES.get(lookup_key, []) if now - t < _ADMIN_LOCKOUT_WINDOW_SECONDS]
-    _ADMIN_LOGIN_FAILURES[lookup_key] = recent_failures
-    if len(recent_failures) >= _ADMIN_MAX_LOGIN_ATTEMPTS:
+    last_sent = _ADMIN_OTP_LAST_SENT.get(clean_email, 0.0)
+    elapsed = now - last_sent
+    if last_sent and elapsed < _ADMIN_OTP_RESEND_COOLDOWN_SECONDS:
+        remaining = int(_ADMIN_OTP_RESEND_COOLDOWN_SECONDS - elapsed) + 1
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed sign-in attempts. Please wait a few minutes before trying again.",
+            detail=f"Please wait {remaining} seconds before requesting another verification code.",
         )
 
-    allowlist_entry = get_admin_allowlist_entry(lookup_key, include_hash=True)
-    if not allowlist_entry:
-        recent_failures.append(now)
-        _ADMIN_LOGIN_FAILURES[lookup_key] = recent_failures
+    history = [t for t in _ADMIN_OTP_SEND_HISTORY.get(clean_email, []) if now - t < _ADMIN_OTP_SEND_WINDOW_SECONDS]
+    if len(history) >= _ADMIN_OTP_MAX_SENDS_PER_WINDOW:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access Denied: This phone number is not authorized for administrator access.",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many OTP requests. Please wait a few minutes before trying again.",
         )
 
-    stored_hash = allowlist_entry.get("password_hash") or ""
-    if not stored_hash:
-        stored_hash = _bootstrap_admin_hash_via_supabase_email(allowlist_entry, password)
-        if not stored_hash:
-            recent_failures.append(now)
-            _ADMIN_LOGIN_FAILURES[lookup_key] = recent_failures
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Admin sign-in is temporarily unavailable. Please try again later.",
-            )
-    elif not verify_password_hash(password, stored_hash):
-        recent_failures.append(now)
-        _ADMIN_LOGIN_FAILURES[lookup_key] = recent_failures
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid phone number or password.",
-        )
+    _ADMIN_OTP_LAST_SENT[clean_email] = now
+    history.append(now)
+    _ADMIN_OTP_SEND_HISTORY[clean_email] = history
 
-    _ADMIN_LOGIN_FAILURES.pop(lookup_key, None)
-    session_token = create_admin_session_token(
-        allowlist_entry["email"],
-        allowlist_entry["phone"] or settings.OWNER_PHONE,
-        stored_hash,
-    )
+    admin_record = supabase_get_admin_record(email=clean_email)
+    if admin_record and admin_record.get("is_active") is True and admin_record.get("auth_user_id"):
+        supabase_send_email_otp(clean_email)
 
     return {
         "success": True,
-        "sessionToken": session_token,
+        "message": "If an active administrator account is associated with this email, a 6-digit verification code has been sent.",
+        "cooldownSeconds": _ADMIN_OTP_RESEND_COOLDOWN_SECONDS,
+        "expiresInSeconds": _ADMIN_OTP_EXPIRES_SECONDS,
+    }
+
+
+@router.post("/admin/auth/otp/verify")
+def admin_verify_email_otp(payload: AdminOtpVerifyPayload):
+    """
+    Verify 6-digit Supabase Email OTP and strictly authorize via public.admin
+    (auth_user_id match + is_active = true) before returning the admin session.
+    """
+    clean_email = (payload.email or "").strip().lower()
+    clean_otp = re.sub(r"\D", "", (payload.token or payload.otp or "").strip())
+
+    if not clean_email or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean_email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(clean_otp) != 6:
+        raise HTTPException(status_code=400, detail="Please enter the 6-digit verification code.")
+
+    now = time.time()
+    recent_failures = [t for t in _ADMIN_OTP_VERIFY_FAILURES.get(clean_email, []) if now - t < _ADMIN_OTP_VERIFY_WINDOW_SECONDS]
+    _ADMIN_OTP_VERIFY_FAILURES[clean_email] = recent_failures
+    if len(recent_failures) >= _ADMIN_OTP_MAX_VERIFY_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed verification attempts. Please wait a few minutes before trying again.",
+        )
+
+    try:
+        verified = supabase_verify_email_otp(clean_email, clean_otp)
+    except HTTPException as exc:
+        if exc.status_code in (400, 401):
+            recent_failures.append(now)
+            _ADMIN_OTP_VERIFY_FAILURES[clean_email] = recent_failures
+        raise
+
+    access_token = (verified.get("access_token") or "").strip()
+    refresh_token = (verified.get("refresh_token") or "").strip()
+    expires_at = verified.get("expires_at")
+
+    claims = verify_supabase_token(access_token)
+    auth_uid = (claims.get("sub") or claims.get("id") or "").strip().lower() if claims else ""
+    verified_email = (claims.get("email") or "").strip().lower() if claims else ""
+
+    admin_record = supabase_get_admin_record(auth_user_id=auth_uid, email=verified_email) if (auth_uid and verified_email) else None
+    is_authorized = bool(
+        admin_record
+        and admin_record.get("is_active") is True
+        and admin_record.get("auth_user_id") == auth_uid
+        and admin_record.get("email") == verified_email
+    )
+
+    if not is_authorized:
+        supabase_logout_token(access_token)
+        recent_failures.append(now)
+        _ADMIN_OTP_VERIFY_FAILURES[clean_email] = recent_failures
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: This account is not an active authorized administrator.",
+        )
+
+    _ADMIN_OTP_VERIFY_FAILURES.pop(clean_email, None)
+    return {
+        "success": True,
+        "sessionToken": access_token,
+        "accessToken": access_token,
+        "refreshToken": refresh_token,
+        "expiresAt": expires_at,
         "admin": {
-            "id": allowlist_entry["email"],
-            "email": allowlist_entry["email"],
-            "phone": allowlist_entry["phone"] or settings.OWNER_PHONE,
-            "name": allowlist_entry["name"] or "Md Anwar (Business Owner)",
+            "id": admin_record["id"] or auth_uid,
+            "authUserId": auth_uid,
+            "email": verified_email,
+            "name": admin_record.get("full_name") or "Shop Administrator",
+            "isActive": True,
             "role": "admin",
-            "hasPassword": True,
+        },
+    }
+
+
+@router.post("/admin/auth/refresh")
+def admin_refresh_session(payload: AdminRefreshSessionPayload):
+    """Refresh Supabase admin session tokens after re-verifying active status in public.admin."""
+    clean_refresh = (payload.refreshToken or "").strip()
+    if not clean_refresh:
+        raise HTTPException(status_code=400, detail="Refresh token is required.")
+
+    refreshed = supabase_refresh_session(clean_refresh)
+    access_token = (refreshed.get("access_token") or "").strip()
+    claims = verify_supabase_token(access_token)
+    if not claims or not claims.get("sub") or not claims.get("email"):
+        supabase_logout_token(access_token)
+        raise HTTPException(status_code=401, detail="Invalid refreshed session.")
+
+    uid = claims["sub"].strip().lower()
+    email = claims["email"].strip().lower()
+    admin_record = supabase_get_admin_record(auth_user_id=uid, email=email)
+    if not admin_record or not admin_record.get("is_active") or admin_record.get("auth_user_id") != uid:
+        supabase_logout_token(access_token)
+        raise HTTPException(status_code=403, detail="Access Denied: Active administrator privileges revoked.")
+
+    return {
+        "success": True,
+        "sessionToken": access_token,
+        "accessToken": access_token,
+        "refreshToken": refreshed.get("refresh_token") or clean_refresh,
+        "expiresAt": refreshed.get("expires_at"),
+        "admin": {
+            "id": admin_record["id"] or uid,
+            "authUserId": uid,
+            "email": email,
+            "name": admin_record.get("full_name") or "Shop Administrator",
+            "isActive": True,
+            "role": "admin",
         },
     }
 
 
 @router.get("/admin/auth/session")
 def get_admin_session(admin_user: Dict[str, Any] = Depends(get_current_admin)):
-    """Verify active admin session server-side."""
+    """Verify active admin session server-side against Supabase Auth + public.admin."""
     return {
         "success": True,
         "admin": {
-            "id": admin_user.get("email") or admin_user.get("sub"),
+            "id": admin_user.get("id") or admin_user.get("sub"),
+            "authUserId": admin_user.get("auth_user_id") or admin_user.get("sub"),
             "email": admin_user.get("email") or "",
-            "phone": admin_user.get("phone") or settings.OWNER_PHONE,
-            "name": admin_user.get("name") or "Md Anwar (Business Owner)",
+            "name": admin_user.get("name") or "Shop Administrator",
+            "isActive": True,
             "role": "admin",
-            "hasPassword": True,
         },
     }
 
 
-@router.post("/admin/auth/change-password")
-def admin_change_password(
-    payload: AdminChangePassword,
-    admin_user: Dict[str, Any] = Depends(get_current_admin),
+@router.post("/admin/auth/logout")
+def admin_logout(
+    x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
+    authorization: Optional[str] = Header(default=None),
 ):
-    """Allow an authenticated, allowlisted administrator to update their own password dynamically."""
-    current_pass = (payload.currentPassword or "").strip()
-    new_pass = (payload.newPassword or "").strip()
-
-    if not current_pass:
-        raise HTTPException(status_code=400, detail="Please enter your current password.")
-    if len(new_pass) < 6:
-        raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
-
-    admin_email = (admin_user.get("email") or "").lower().strip()
-    allowlist_entry = get_admin_allowlist_entry(admin_email, include_hash=True)
-    if not allowlist_entry:
-        raise HTTPException(status_code=403, detail="Access Denied: Administrator privileges required.")
-
-    stored_hash = allowlist_entry.get("password_hash") or ""
-    if not verify_password_hash(current_pass, stored_hash):
-        raise HTTPException(status_code=401, detail="Current admin password is incorrect.")
-
-    new_hash = hash_password(new_pass)
-    placeholder = "%s" if db_wrapper.is_postgres else "?"
-    norm_phone = normalize_phone_number(allowlist_entry.get("phone") or settings.OWNER_PHONE)
-    national_phone = norm_phone[1] if norm_phone else (settings.OWNER_PHONE or "9527898176")
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            f"UPDATE admin_allowlist SET password_hash = {placeholder} "
-            f"WHERE LOWER(email) = {placeholder} OR REPLACE(COALESCE(phone, ''), '+', '') IN ({placeholder}, {placeholder})",
-            (
-                new_hash,
-                admin_email,
-                (norm_phone[0].lstrip("+") if norm_phone else national_phone),
-                national_phone,
-            ),
-        )
-
-    new_session_token = create_admin_session_token(
-        admin_email,
-        allowlist_entry["phone"] or settings.OWNER_PHONE,
-        new_hash,
-    )
-    return {
-        "success": True,
-        "sessionToken": new_session_token,
-        "message": "Admin password updated successfully.",
-        "hasPassword": True,
-    }
+    """Revoke the active admin Supabase session without affecting any customer session."""
+    token = _extract_admin_bearer_token(x_admin_token, authorization)
+    supabase_logout_token(token)
+    return {"success": True, "message": "Signed out cleanly."}
 
 
-@router.post("/admin/auth/otp/send")
-@router.post("/admin/auth/otp/verify")
+@router.post("/admin/auth/login")
+@router.post("/admin/auth/google")
+@router.post("/admin/auth/change-password")
 @router.post("/admin/auth/otp/reset-password")
 @router.post("/admin/auth/recover")
 @router.post("/admin/auth/reset-password")
-def legacy_admin_otp_disabled():
+def legacy_admin_auth_disabled():
     raise HTTPException(
         status_code=status.HTTP_410_GONE,
-        detail="OTP password recovery is disabled.",
+        detail="Administrator sign-in uses registered email OTP only.",
     )
 
 # ----------------------------------------------------

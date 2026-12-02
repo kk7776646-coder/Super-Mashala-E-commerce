@@ -134,7 +134,7 @@ export const AuthProvider = ({ children }) => {
     };
   }, [extractSafeAvatarUrl]);
 
-  // Sync authenticated Supabase customer profile to backend database
+  // Sync authenticated Supabase customer profile to backend & Supabase profiles table
   const syncProfileToBackend = useCallback(async (accessToken, profileData) => {
     if (!accessToken || !profileData) return;
     try {
@@ -159,6 +159,38 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // Hydrate customer profile from persisted backend / Supabase public.profiles without overwriting Google avatar
+  const hydratePersistedCustomerProfile = useCallback(async (accessToken) => {
+    if (!accessToken) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/profile`, {
+        headers: { 'Authorization': `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && data.profile) {
+        const p = data.profile;
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                fullName: p.fullName || prev.fullName,
+                shopName: p.shopName || prev.shopName,
+                mobileNumber: p.mobileNumber || prev.mobileNumber,
+                deliveryAddress: p.deliveryAddress || prev.deliveryAddress,
+                city: p.city || prev.city,
+                areaLocality: p.areaLocality || prev.areaLocality,
+                avatarUrl: prev.avatarUrl || p.avatarUrl || '',
+                role: 'customer',
+              }
+            : prev
+        );
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
   // Sync Supabase customer Auth state on load & on changes
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -179,6 +211,7 @@ export const AuthProvider = ({ children }) => {
         const profile = buildCustomerProfile(initSession.user);
         setUser(profile);
         syncProfileToBackend(initSession.access_token, profile);
+        hydratePersistedCustomerProfile(initSession.access_token);
       }
       setAuthLoading(false);
     }).catch((err) => {
@@ -197,6 +230,7 @@ export const AuthProvider = ({ children }) => {
         setUser(profile);
         if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
           syncProfileToBackend(currentSession.access_token, profile);
+          hydratePersistedCustomerProfile(currentSession.access_token);
         }
       } else if (event === 'SIGNED_OUT') {
         setSession(null);
@@ -208,7 +242,7 @@ export const AuthProvider = ({ children }) => {
     return () => {
       subscription.unsubscribe();
     };
-  }, [buildCustomerProfile, syncProfileToBackend]);
+  }, [buildCustomerProfile, syncProfileToBackend, hydratePersistedCustomerProfile]);
 
   // Persist customer user cache in localStorage
   useEffect(() => {
@@ -508,7 +542,7 @@ export const AuthProvider = ({ children }) => {
     sessionStorage.removeItem('pending_checkout');
   };
 
-  // 8. Update Customer Profile Metadata
+  // 8. Update Customer Profile Metadata & Supabase profiles row
   const updateProfile = async (updatedData) => {
     let mergedProfile = null;
     setUser((prev) => {
@@ -517,7 +551,7 @@ export const AuthProvider = ({ children }) => {
       return mergedProfile;
     });
     try {
-      const { data } = await supabase.auth.updateUser({
+      const { data, error } = await supabase.auth.updateUser({
         data: {
           full_name: updatedData.fullName,
           shop_name: updatedData.shopName,
@@ -528,73 +562,110 @@ export const AuthProvider = ({ children }) => {
           area_locality: updatedData.areaLocality,
         },
       });
+      if (error) {
+        return { success: false, error: error.message };
+      }
       if (data?.user) {
         const refreshed = buildCustomerProfile(data.user);
         setUser(refreshed);
         mergedProfile = refreshed;
       }
-      if (session?.access_token && mergedProfile) {
-        syncProfileToBackend(session.access_token, mergedProfile);
+      const { data: sessData } = await supabase.auth.getSession();
+      const activeToken = sessData?.session?.access_token || session?.access_token;
+      if (activeToken && mergedProfile) {
+        await syncProfileToBackend(activeToken, mergedProfile);
       }
-    } catch {
-      // ignore
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Unable to update profile.' };
     }
   };
 
-  // 9. Admin Login with Registered Phone + Password
-  const loginAdminWithPhone = async (phone, password) => {
+  // 9. Admin Email OTP Authentication (Passwordless & strictly isolated from Customer session)
+  const sendAdminOtp = async (email) => {
     setAdminAuthError(null);
-    const cleanPhone = (phone || '').trim();
-    const cleanPass = (password || '').trim();
-
-    if (!cleanPhone || !cleanPass) {
-      const msg = 'Please enter your registered phone number and password.';
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      const msg = 'Please enter your registered administrator email address.';
       setAdminAuthError(msg);
       return { success: false, error: msg };
     }
 
     try {
-      const response = await fetch(`${API_BASE}/api/admin/auth/login`, {
+      const response = await fetch(`${API_BASE}/api/admin/auth/otp/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          password: cleanPass,
-        }),
+        body: JSON.stringify({ email: cleanEmail }),
       });
+      const data = await response.json();
+      if (response.ok && data.success) {
+        return {
+          success: true,
+          message: data.message,
+          cooldownSeconds: data.cooldownSeconds || 60,
+          expiresInSeconds: data.expiresInSeconds || 300,
+        };
+      }
+      const errorMsg = data.detail || 'Unable to send verification code. Please try again.';
+      setAdminAuthError(errorMsg);
+      return { success: false, error: errorMsg };
+    } catch {
+      const msg = 'Verification service is currently unavailable. Please try again.';
+      setAdminAuthError(msg);
+      return { success: false, error: msg };
+    }
+  };
 
+  const verifyAdminOtp = async (email, otp) => {
+    setAdminAuthError(null);
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanOtp = (otp || '').replace(/\D/g, '').slice(0, 6);
+    if (!cleanEmail || cleanOtp.length !== 6) {
+      const msg = 'Please enter the 6-digit verification code sent to your email.';
+      setAdminAuthError(msg);
+      return { success: false, error: msg };
+    }
+
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/auth/otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, token: cleanOtp }),
+      });
       const data = await response.json();
       if (response.ok && data.success) {
         setAdminUser({
           id: data.admin.id,
+          authUserId: data.admin.authUserId,
           email: data.admin.email,
-          phone: data.admin.phone || cleanPhone,
-          name: data.admin.name || 'Md Anwar (Business Owner)',
+          name: data.admin.name || 'Shop Administrator',
           role: 'admin',
-          avatarUrl: data.admin.avatarUrl || '',
-          hasPassword: true,
+          isActive: data.admin.isActive !== false,
           sessionToken: data.sessionToken,
+          refreshToken: data.refreshToken || '',
+          expiresAt: data.expiresAt || null,
           authenticatedAt: new Date().toISOString(),
         });
         return { success: true };
       }
 
-      const errorMsg = data.detail || 'Access Denied: Invalid credentials or unauthorized administrator.';
+      const errorMsg = data.detail || 'Access Denied: Invalid or unauthorized verification code.';
       setAdminAuthError(errorMsg);
       return { success: false, error: errorMsg };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Admin sign-in service is unavailable.';
-      setAdminAuthError(errorMessage);
-      return { success: false, error: errorMessage };
+    } catch {
+      const msg = 'Verification service is currently unavailable. Please try again.';
+      setAdminAuthError(msg);
+      return { success: false, error: msg };
     }
   };
 
-  // 10. Fetch live Admin session capabilities
-  const fetchAdminSessionInfo = useCallback(async () => {
-    if (!adminUser?.sessionToken) return;
+  const refreshAdminSession = useCallback(async (refreshTok) => {
+    if (!refreshTok) return false;
     try {
-      const res = await fetch(`${API_BASE}/api/admin/auth/session`, {
-        headers: { 'X-Admin-Token': adminUser.sessionToken },
+      const res = await fetch(`${API_BASE}/api/admin/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: refreshTok }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -604,63 +675,87 @@ export const AuthProvider = ({ children }) => {
               ? {
                   ...prev,
                   id: data.admin.id || prev.id,
+                  authUserId: data.admin.authUserId || prev.authUserId,
                   email: data.admin.email || prev.email,
-                  phone: data.admin.phone || prev.phone,
                   name: data.admin.name || prev.name,
-                  hasPassword: true,
+                  isActive: true,
+                  sessionToken: data.sessionToken,
+                  refreshToken: data.refreshToken || refreshTok,
+                  expiresAt: data.expiresAt || prev.expiresAt,
+                }
+              : prev
+          );
+          return true;
+        }
+      }
+      if (res.status === 401 || res.status === 403) {
+        setAdminUser(null);
+      }
+    } catch {
+      // non-fatal on transient network error
+    }
+    return false;
+  }, []);
+
+  // 10. Fetch live Admin session authorization against public.admin (with refresh on expiry)
+  const adminToken = adminUser?.sessionToken || '';
+  const adminRefreshTok = adminUser?.refreshToken || '';
+  const fetchAdminSessionInfo = useCallback(async () => {
+    if (!adminToken) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/auth/session`, {
+        headers: { 'X-Admin-Token': adminToken },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.admin) {
+          setAdminUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  id: data.admin.id || prev.id,
+                  authUserId: data.admin.authUserId || prev.authUserId,
+                  email: data.admin.email || prev.email,
+                  name: data.admin.name || prev.name,
+                  isActive: true,
                 }
               : prev
           );
         }
-      } else if (res.status === 401 || res.status === 403) {
+      } else if (res.status === 401) {
+        const refreshed = await refreshAdminSession(adminRefreshTok);
+        if (!refreshed) {
+          setAdminUser(null);
+        }
+      } else if (res.status === 403) {
         setAdminUser(null);
       }
     } catch {
       // non-fatal
     }
-  }, [adminUser?.sessionToken]);
+  }, [adminToken, adminRefreshTok, refreshAdminSession]);
+
+  // Verify admin session on load if stored locally
+  useEffect(() => {
+    if (adminToken) {
+      fetchAdminSessionInfo();
+    }
+  }, [adminToken, fetchAdminSessionInfo]);
 
   const logoutAdmin = async () => {
+    const tokenToRevoke = adminUser?.sessionToken || '';
     setAdminUser(null);
     setAdminAuthError(null);
-  };
-
-  // 11. Authenticated Admin Change Password (Admin Dashboard Security)
-  const changeAdminPassword = async (currentPassword, newPassword) => {
-    const cleanCurr = (currentPassword || '').trim();
-    const cleanNew = (newPassword || '').trim();
-    if (!cleanCurr) {
-      return { success: false, error: 'Please enter your current password.' };
-    }
-    if (!cleanNew || cleanNew.length < 6) {
-      return { success: false, error: 'New password must be at least 6 characters long.' };
-    }
-
-    try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (adminUser?.sessionToken) headers['X-Admin-Token'] = adminUser.sessionToken;
-      const res = await fetch(`${API_BASE}/api/admin/auth/change-password`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ currentPassword: cleanCurr, newPassword: cleanNew }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.detail || 'Failed to update admin password.' };
+    localStorage.removeItem('sm_admin_user');
+    if (tokenToRevoke) {
+      try {
+        await fetch(`${API_BASE}/api/admin/auth/logout`, {
+          method: 'POST',
+          headers: { 'X-Admin-Token': tokenToRevoke },
+        });
+      } catch {
+        // non-fatal
       }
-
-      setAdminUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              hasPassword: true,
-              sessionToken: data.sessionToken || data.accessToken || prev.sessionToken,
-            }
-          : prev
-      );
-      return { success: true, message: data.message || 'Admin password updated successfully.' };
-    } catch {
-      return { success: false, error: 'Unable to reach server. Please try again.' };
     }
   };
 
@@ -677,17 +772,19 @@ export const AuthProvider = ({ children }) => {
       isInvalidResetLink,
       setIsInvalidResetLink,
       adminAuthError,
+      setAdminAuthError,
       isPasswordRecovery,
       login,
       loginWithGoogle,
-      loginAdminWithPhone,
+      sendAdminOtp,
+      verifyAdminOtp,
+      refreshAdminSession,
       register,
       resetPassword,
       updatePassword,
       changeCustomerPassword,
       logoutCustomer,
       logoutAdmin,
-      changeAdminPassword,
       fetchAdminSessionInfo,
       updateProfile,
     }}>
