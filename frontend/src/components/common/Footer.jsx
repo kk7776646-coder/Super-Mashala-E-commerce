@@ -126,7 +126,7 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
                   title="Owner & Admin Only"
                 >
                   <Lock className="w-3 h-3 text-brand-gold/60" />
-                  <span>Admin Login (Owner Only)</span>
+                  <span>Owner Login</span>
                 </button>
               </li>
             </ul>

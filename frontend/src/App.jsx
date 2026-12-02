@@ -73,6 +73,7 @@ function SuperMashalaApp() {
   const [activeSection, setActiveSection] = useState('home');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedProductId, setHighlightedProductId] = useState(null);
 
   // Modals state
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -229,6 +230,47 @@ function SuperMashalaApp() {
     scrollToTarget('#products-section');
   };
 
+  const jumpToProductCard = (productId) => {
+    setHighlightedProductId(productId);
+    requestAnimationFrame(() => {
+      const cardEl = document.getElementById(`product-card-${productId}`);
+      if (cardEl) {
+        const top = Math.max(0, cardEl.getBoundingClientRect().top + window.scrollY - 104);
+        const reducedMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
+      } else {
+        scrollToTarget('#products-section');
+      }
+    });
+    setTimeout(() => {
+      setHighlightedProductId((prev) => (prev === productId ? null : prev));
+    }, 2400);
+  };
+
+  const handleSelectSearchProduct = (product) => {
+    setSelectedCategory(null);
+    setActiveSection('products');
+    setSearchQuery(product?.name || '');
+    if (product?.id) {
+      jumpToProductCard(product.id);
+    } else {
+      scrollToTarget('#products-section');
+    }
+  };
+
+  const handleSubmitSearch = (query, matches = []) => {
+    setSelectedCategory(null);
+    setActiveSection('products');
+    setSearchQuery(query || '');
+    if (matches.length === 1 && matches[0]?.id) {
+      jumpToProductCard(matches[0].id);
+    } else {
+      requestAnimationFrame(() => scrollToTarget('#products-section'));
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-brand-cream text-brand-text font-sans antialiased selection:bg-brand-gold/30">
       <Navbar
@@ -237,7 +279,12 @@ function SuperMashalaApp() {
         onOpenAuth={() => setIsAuthOpen(true)}
         onOpenOrders={() => setIsOrdersOpen(true)}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          if (val.trim()) setSelectedCategory(null);
+        }}
+        onSubmitSearch={handleSubmitSearch}
+        onSelectSearchProduct={handleSelectSearchProduct}
       />
 
       <main className="flex-1">
@@ -255,6 +302,8 @@ function SuperMashalaApp() {
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           searchQuery={searchQuery}
+          onClearSearch={() => setSearchQuery('')}
+          highlightedProductId={highlightedProductId}
           onQuickView={(p) => setQuickViewProduct(p)}
           onBuyNow={handleBuyNow}
           onRequireAuth={() => setIsAuthOpen(true)}

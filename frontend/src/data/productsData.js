@@ -268,3 +268,16 @@ export const INITIAL_PRODUCTS = [
     isActive: true,
   },
 ];
+
+/** Return active catalog products matching a user search query. */
+export function filterCatalogProducts(products, query) {
+  const cleanQuery = (query || '').trim().toLowerCase();
+  return (products || []).filter((product) => {
+    if (product.isActive === false || product.is_active === 0) return false;
+    if (!cleanQuery) return true;
+    const name = (product.name || product.product_name || '').toLowerCase();
+    const cat = (product.categoryName || product.category_name || '').toLowerCase();
+    const desc = (product.shortDescription || product.description || '').toLowerCase();
+    return name.includes(cleanQuery) || cat.includes(cleanQuery) || desc.includes(cleanQuery);
+  });
+}

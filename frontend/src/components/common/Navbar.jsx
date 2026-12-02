@@ -13,6 +13,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useOrders } from '../../context/OrderContext';
 import { BrandLogo } from './BrandLogo';
 import { UserAvatar } from './UserAvatar';
+import { filterCatalogProducts } from '../../data/productsData';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home', mobileLabel: 'Home' },
@@ -29,13 +30,16 @@ export const Navbar = ({
   onOpenAuth,
   onOpenOrders,
   onSearchChange,
+  onSubmitSearch,
+  onSelectSearchProduct,
   searchQuery,
 }) => {
   const { totalItems, setIsCartOpen } = useCart();
   const { user } = useAuth();
-  const { orders } = useOrders();
+  const { orders, products } = useOrders();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSearchInput, setShowSearchInput] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
   // Lightweight sticky header threshold check without re-rendering page root
@@ -71,6 +75,10 @@ export const Navbar = ({
     setMobileMenuOpen(false);
     onNavigate(sectionId);
   };
+
+  const trimmedQuery = (searchQuery || '').trim();
+  const searchMatches = trimmedQuery ? filterCatalogProducts(products, trimmedQuery) : [];
+  const showSearchDropdown = showSearchInput && isSearchFocused && trimmedQuery.length > 0;
 
   return (
     <header
@@ -111,15 +119,27 @@ export const Navbar = ({
 
           {/* Right: Customer Actions */}
           <div className="flex items-center space-x-1.5 sm:space-x-3 flex-shrink-0">
-            {/* Search Input / Icon */}
+            {/* Search Input / Icon with live availability dropdown */}
             <div className="relative">
               {showSearchInput ? (
-                <div className="flex items-center bg-brand-card border border-brand-border focus-within:border-brand-primary rounded-full px-3 py-1.5 shadow-card transition-colors duration-200">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setIsSearchFocused(false);
+                    if (onSubmitSearch) onSubmitSearch(searchQuery, searchMatches);
+                  }}
+                  className="flex items-center bg-brand-card border border-brand-border focus-within:border-brand-primary rounded-full px-3 py-1.5 shadow-card transition-colors duration-200"
+                >
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="Search turmeric, almonds..."
+                    onFocus={() => setIsSearchFocused(true)}
+                    onBlur={() => setTimeout(() => setIsSearchFocused(false), 180)}
+                    onChange={(e) => {
+                      setIsSearchFocused(true);
+                      onSearchChange(e.target.value);
+                    }}
+                    placeholder="Search turmeric, jira..."
                     className="w-32 sm:w-44 bg-transparent border-0 text-xs text-brand-text placeholder:text-brand-muted/70 outline-none focus:outline-none focus-visible:outline-none"
                     autoFocus
                   />
@@ -127,6 +147,7 @@ export const Navbar = ({
                     type="button"
                     onClick={() => {
                       setShowSearchInput(false);
+                      setIsSearchFocused(false);
                       onSearchChange('');
                     }}
                     className="text-brand-muted hover:text-brand-text ml-1 cursor-pointer transition-colors"
@@ -134,16 +155,98 @@ export const Navbar = ({
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
-                </div>
+                </form>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setShowSearchInput(true)}
+                  onClick={() => {
+                    setShowSearchInput(true);
+                    setIsSearchFocused(true);
+                  }}
                   aria-label="Search spices"
                   className="p-2 text-brand-text hover:text-brand-primary hover:bg-brand-surface rounded-full transition-colors duration-200 cursor-pointer active:scale-95"
                 >
                   <Search className="w-5 h-5" />
                 </button>
+              )}
+
+              {showSearchDropdown && (
+                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-white border border-brand-border rounded-xl shadow-dropdown z-50 overflow-hidden">
+                  <div className="px-3 py-2 bg-brand-surface/70 border-b border-brand-border/60 flex items-center justify-between text-[11px] font-semibold text-brand-secondary">
+                    <span>
+                      {searchMatches.length > 0
+                        ? `${searchMatches.length} product(s) available`
+                        : 'Not available in catalogue'}
+                    </span>
+                    {searchMatches.length > 0 && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setIsSearchFocused(false);
+                          if (onSubmitSearch) onSubmitSearch(searchQuery, searchMatches);
+                        }}
+                        className="text-brand-primary hover:underline cursor-pointer"
+                      >
+                        View all
+                      </button>
+                    )}
+                  </div>
+
+                  {searchMatches.length > 0 ? (
+                    <div className="max-h-64 overflow-y-auto divide-y divide-brand-border/40">
+                      {searchMatches.slice(0, 6).map((item) => (
+                        <button
+                          type="button"
+                          key={item.id}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setIsSearchFocused(false);
+                            if (onSelectSearchProduct) onSelectSearchProduct(item);
+                          }}
+                          className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-brand-surface/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={item.image || item.image_path}
+                              alt={item.name}
+                              className="w-8 h-8 rounded object-cover flex-shrink-0 bg-brand-cream"
+                              onError={(e) => {
+                                e.target.onerror = null;
+                                e.target.src = '/assets/icons/spice-icon.svg';
+                              }}
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-brand-secondary truncate">{item.name}</p>
+                              <p className="text-[10px] text-brand-muted truncate">{item.categoryName || 'Spices'}</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-bold text-brand-primary tabular-nums flex-shrink-0">
+                            ₹{Number(item.packetPrice ?? item.price ?? 0).toFixed(0)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-3.5 text-xs space-y-2">
+                      <p className="text-brand-secondary font-medium">
+                        &ldquo;{trimmedQuery}&rdquo; was not found in our store catalogue.
+                      </p>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setIsSearchFocused(false);
+                          onSearchChange('');
+                          onNavigate('products');
+                        }}
+                        className="text-[11px] font-semibold text-brand-primary underline cursor-pointer"
+                      >
+                        Browse all available products
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 

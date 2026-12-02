@@ -1,12 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { ProductCard } from './ProductCard';
 import { useOrders } from '../../context/OrderContext';
+import { filterCatalogProducts } from '../../data/productsData';
 import { Sparkles, Phone, MessageCircle } from 'lucide-react';
 
 export const BestSellersSection = ({
   selectedCategory,
   onSelectCategory,
   searchQuery,
+  onClearSearch,
+  highlightedProductId,
   onQuickView,
   onBuyNow,
   onRequireAuth,
@@ -14,26 +17,20 @@ export const BestSellersSection = ({
   const { products } = useOrders();
   const [activeTab, setActiveTab] = useState('all');
 
+  const trimmedSearch = (searchQuery || '').trim();
+  const isSearching = trimmedSearch.length > 0;
+
   const filteredProducts = useMemo(() => {
-    return products.filter((product) => {
-      if (product.isActive === false || product.is_active === 0) return false;
-
-      if (searchQuery && searchQuery.trim() !== '') {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesName = (product.name || '').toLowerCase().includes(q);
-        const matchesCategory = (product.categoryName || '').toLowerCase().includes(q);
-        const matchesDesc = (product.shortDescription || '').toLowerCase().includes(q);
-        if (!matchesName && !matchesCategory && !matchesDesc) return false;
-      }
-
-      const currentCat = selectedCategory || (activeTab !== 'all' ? activeTab : null);
-      if (currentCat && product.categoryId !== currentCat && product.category_id !== currentCat) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [products, selectedCategory, searchQuery, activeTab]);
+    const matched = filterCatalogProducts(products, trimmedSearch);
+    if (isSearching) {
+      return matched;
+    }
+    const currentCat = selectedCategory || (activeTab !== 'all' ? activeTab : null);
+    if (!currentCat) return matched;
+    return matched.filter(
+      (product) => product.categoryId === currentCat || product.category_id === currentCat
+    );
+  }, [products, selectedCategory, trimmedSearch, isSearching, activeTab]);
 
   const isDryFruitsSelected = selectedCategory === 'cat_dry_fruits' || activeTab === 'cat_dry_fruits';
 
@@ -149,16 +146,29 @@ export const BestSellersSection = ({
         </div>
 
         {/* Search status notification */}
-        {searchQuery && (
-          <div className="mb-6 bg-brand-surface p-3 rounded-xl border border-brand-border text-xs flex items-center justify-between">
+        {isSearching && (
+          <div className="mb-6 bg-brand-surface p-3 rounded-xl border border-brand-border text-xs flex items-center justify-between gap-2">
             <span>
-              Searching for &ldquo;<strong>{searchQuery}</strong>&rdquo; — {filteredProducts.length} product(s) found.
+              {filteredProducts.length > 0 ? (
+                <>Showing {filteredProducts.length} available match(es) for &ldquo;<strong>{trimmedSearch}</strong>&rdquo;.</>
+              ) : (
+                <>&ldquo;<strong>{trimmedSearch}</strong>&rdquo; is not available in our current store catalogue.</>
+              )}
             </span>
+            {onClearSearch && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="text-brand-primary font-semibold hover:underline cursor-pointer flex-shrink-0"
+              >
+                Clear search
+              </button>
+            )}
           </div>
         )}
 
         {/* Product Grid or Special Clean Empty State for Dry Fruits */}
-        {isDryFruitsSelected && filteredProducts.length === 0 ? (
+        {isDryFruitsSelected && !isSearching && filteredProducts.length === 0 ? (
           <div className="text-center py-16 bg-brand-card rounded-2xl border border-brand-border p-8 max-w-xl mx-auto space-y-4 shadow-card">
             <div className="w-16 h-16 rounded-full bg-brand-gold/15 text-brand-gold-dark flex items-center justify-center mx-auto">
               <Sparkles className="w-8 h-8" />
@@ -196,7 +206,15 @@ export const BestSellersSection = ({
         ) : filteredProducts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7">
             {filteredProducts.map((product) => (
-              <div key={product.id} className="h-full">
+              <div
+                key={product.id}
+                id={`product-card-${product.id}`}
+                className={`h-full rounded-2xl transition-shadow duration-300 ${
+                  highlightedProductId === product.id
+                    ? 'ring-2 ring-brand-gold ring-offset-4 ring-offset-brand-cream'
+                    : ''
+                }`}
+              >
                 <ProductCard
                   product={product}
                   onQuickView={onQuickView}
@@ -208,19 +226,24 @@ export const BestSellersSection = ({
           </div>
         ) : (
           <div className="text-center py-16 bg-brand-card rounded-2xl border border-dashed border-brand-border p-8 shadow-card">
-            <p className="font-sans text-xl font-bold text-brand-secondary">No products matched your search.</p>
+            <p className="font-sans text-xl font-bold text-brand-secondary">
+              {isSearching
+                ? `"${trimmedSearch}" is not available in our store.`
+                : 'No products matched your filter.'}
+            </p>
             <p className="text-xs text-brand-muted mt-1">
-              Try searching for Rai, Garam Masala, Jira, Elaichi, or clear your filters.
+              Try searching for Rai, Garam Masala, Jira, Elaichi, or clear your search to view all spices.
             </p>
             <button
               type="button"
               onClick={() => {
                 setActiveTab('all');
                 onSelectCategory(null);
+                if (onClearSearch) onClearSearch();
               }}
               className="mt-4 px-4 py-2 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-xs font-bold rounded-lg transition-colors duration-200 shadow-button active:scale-[0.98] cursor-pointer"
             >
-              Reset Filters
+              Show All Products
             </button>
           </div>
         )}
