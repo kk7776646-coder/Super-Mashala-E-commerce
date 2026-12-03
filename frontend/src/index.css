@@ -52,6 +52,35 @@
   animation: softFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Smooth animated RGB highlight border & ambient glow for Owner Login button */
+@keyframes rgbFlowGlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.rgb-glow-gradient {
+  background: linear-gradient(
+    90deg,
+    #ff3b3b,
+    #ff9f1c,
+    #ffe66d,
+    #2ec4b6,
+    #3a86ff,
+    #9b5de5,
+    #ff4d8d,
+    #ff3b3b
+  );
+  background-size: 300% 300%;
+  animation: rgbFlowGlow 4.5s linear infinite;
+}
+
 /* Respect reduced motion accessibility preference */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -118,16 +118,23 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
                   Customer Support
                 </button>
               </li>
-              <li className="pt-2">
-                <button
-                  type="button"
-                  onClick={onOpenAdminLogin}
-                  className="text-brand-cream/85 hover:text-brand-gold transition-colors duration-200 flex items-center gap-1.5 text-[11px] cursor-pointer"
-                  title="Owner & Admin Only"
-                >
-                  <Lock className="w-3 h-3 text-brand-gold" />
-                  <span>Owner Login</span>
-                </button>
+              <li className="pt-3">
+                <div className="relative inline-flex group rounded-xl p-[1.5px] rgb-glow-gradient shadow-sm transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98]">
+                  {/* Soft ambient RGB backlight glow */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-1 rounded-2xl rgb-glow-gradient opacity-55 blur-md group-hover:opacity-90 transition-opacity duration-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={onOpenAdminLogin}
+                    className="relative z-10 inline-flex items-center gap-2 px-4 py-2 rounded-[10.5px] bg-brand-secondary hover:bg-[#412219] text-brand-cream text-xs font-semibold tracking-wide transition-colors duration-200 cursor-pointer"
+                    title="Owner & Admin Portal Login"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-brand-gold" />
+                    <span>Owner Login</span>
+                  </button>
+                </div>
               </li>
             </ul>
           </div>
@@ -166,14 +173,6 @@ export const Footer = ({ onNavigate, onOpenAdminLogin }) => {
         <div className="pt-8 border-t border-brand-border/20 flex flex-col sm:flex-row items-center justify-between text-xs text-brand-cream/85 gap-4">
           <p>© {new Date().getFullYear()} SUPER MASHALA &amp; DRY FRUITS. All rights reserved.</p>
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={onOpenAdminLogin}
-              className="text-[11px] text-brand-cream/80 hover:text-brand-gold transition-colors cursor-pointer"
-            >
-              Management Portal
-            </button>
-            <span>•</span>
             <p className="flex items-center gap-1">
               <span>Packed fresh with</span>
               <Heart className="w-3.5 h-3.5 text-brand-gold fill-brand-gold" />

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { X, AlertCircle, CheckCircle2, Loader2, Mail, KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
@@ -147,7 +147,7 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
 
   const displayedError = errorMsg || adminAuthError;
   const inputClass =
-    'w-full px-3.5 py-2.5 bg-brand-card border border-brand-border rounded-lg text-sm font-sans text-brand-text placeholder:text-brand-muted focus:outline-none focus:border-brand-primary transition-colors [&:-webkit-autofill]:shadow-[inset_0_0_0px_1000px_#FFFDF8]';
+    'w-full pl-10 pr-3.5 py-2.5 bg-brand-card border border-brand-border rounded-lg text-sm font-sans text-brand-text placeholder:text-brand-muted focus:outline-none focus:border-brand-primary transition-colors [&:-webkit-autofill]:shadow-[inset_0_0_0px_1000px_#FFFDF8]';
   const primaryButtonClass =
     'w-full py-2.5 bg-brand-primary hover:bg-brand-primary-light text-brand-cream text-sm font-sans font-semibold rounded-lg transition-colors shadow-button flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65';
 
@@ -159,7 +159,7 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
         className="fixed inset-0 bg-brand-secondary/55 backdrop-blur-xs transition-opacity"
       />
 
-      <div className="relative bg-brand-cream w-full max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-brand-border z-10 my-4 animate-fadeIn">
+      <div className="relative bg-brand-cream w-full max-w-[410px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-modal border border-brand-border z-10 my-4 animate-fadeIn">
         {/* Top-right Close */}
         <button
           type="button"
@@ -170,11 +170,19 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
           <X className="w-4 h-4" />
         </button>
 
-        <div className="px-7 pt-8 pb-7 space-y-4">
-          {/* Same readable sans font across website, balanced with store palette */}
-          <h3 className="font-sans text-2xl font-bold text-brand-secondary tracking-tight text-center leading-tight">
-            Owner Login
-          </h3>
+        <div className="px-7 pt-7 pb-7 space-y-4">
+          {/* Header with subtle store shield emblem */}
+          <div className="text-center space-y-1">
+            <div className="mx-auto w-10 h-10 rounded-xl bg-brand-surface border border-brand-border flex items-center justify-center text-brand-primary mb-2">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <h3 className="font-sans text-2xl font-bold text-brand-secondary tracking-tight leading-tight">
+              Owner Login
+            </h3>
+            <p className="text-xs text-brand-muted">
+              Sign in with your registered store owner email
+            </p>
+          </div>
 
           {displayedError && (
             <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium flex items-start gap-2 animate-fadeIn">
@@ -190,50 +198,89 @@ export const AdminLoginModal = ({ isOpen, onClose, onAdminSuccess }) => {
             </div>
           )}
 
-          {/* Stacked vertical Email + Send OTP section */}
+          {/* Email Label + Icon + Input + Send OTP */}
           <form onSubmit={handleSendOtp} className="space-y-3">
-            <input
-              type="email"
-              value={ownerEmail}
-              onChange={handleEmailChange}
-              placeholder="Owner email"
-              autoComplete="email"
-              className={inputClass}
-              required
-            />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="owner-login-email"
+                className="flex items-center gap-1.5 text-xs font-semibold text-brand-secondary"
+              >
+                <Mail className="w-3.5 h-3.5 text-brand-primary" />
+                <span>Owner Email Address</span>
+              </label>
+              <div className="relative group">
+                <Mail className="w-4 h-4 text-brand-muted group-focus-within:text-brand-primary transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="owner-login-email"
+                  type="email"
+                  value={ownerEmail}
+                  onChange={handleEmailChange}
+                  placeholder="Enter registered owner email"
+                  autoComplete="email"
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
 
             <button
               type="submit"
               disabled={isSending || resendCooldown > 0}
               className={primaryButtonClass}
             >
-              {isSending && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isSending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Mail className="w-4 h-4" />
+              )}
               <span>{isSending ? 'Sending OTP...' : 'Send OTP'}</span>
             </button>
           </form>
 
           <div className="border-t border-brand-border" />
 
-          {/* Stacked vertical 6-digit OTP + Verify & Continue section */}
+          {/* OTP Label + Icon + 6-digit Input + Verify & Continue */}
           <form onSubmit={handleVerifyOtp} className="space-y-3">
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={otpCode}
-              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Six-digit OTP verification"
-              autoComplete="one-time-code"
-              className={`${inputClass} tabular-nums`}
-            />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="owner-login-otp"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-brand-secondary"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-brand-primary" />
+                  <span>6-Digit Verification Code</span>
+                </label>
+                <span className="text-[11px] font-medium text-brand-muted">
+                  Check email inbox
+                </span>
+              </div>
+              <div className="relative group">
+                <KeyRound className="w-4 h-4 text-brand-muted group-focus-within:text-brand-primary transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="owner-login-otp"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit OTP code"
+                  autoComplete="one-time-code"
+                  className={`${inputClass} tracking-[0.18em] font-semibold tabular-nums placeholder:tracking-normal placeholder:font-normal`}
+                />
+              </div>
+            </div>
 
             <button
               type="submit"
               disabled={isVerifying || otpCode.length !== 6}
               className={primaryButtonClass}
             >
-              {isVerifying && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isVerifying ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="w-4 h-4" />
+              )}
               <span>{isVerifying ? 'Verifying...' : 'Verify & Continue'}</span>
             </button>
           </form>
