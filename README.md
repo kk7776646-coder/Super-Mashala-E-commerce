@@ -2,7 +2,7 @@
 
 > **Private Internal Business Documentation**  
 > Wholesale B2B Spices & Dry Fruits E-Commerce Web Application  
-> Service Region: Ulhasnagar-05, Thane, Mumbai, Maharashtra (`421005`) | Wholesale Helpline: `+91 9527898176`
+> Service Region: Ulhasnagar-05,Thane,Maharashtra (`421005')
 
 This repository contains the complete frontend storefront, customer ordering portal, owner administration dashboard, backend API, and database migration scripts for **Super Mashala & Dry Fruits**. This document serves as the authoritative technical reference for maintaining, operating, and troubleshooting the application.
 
